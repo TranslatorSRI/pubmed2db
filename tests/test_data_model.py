@@ -142,7 +142,7 @@ def test_a_1_0_database_gains_n_unrecognized(tmp_path):
         assert summarize(con)["skipped_records"] == 0
         assert summarize(con)["files_without_unrecognized_count"] == 1
         provenance = corpus_provenance(con)
-        assert provenance["unrecognized_records_skipped"] == 0
+        assert provenance["unrecognized_elements_skipped"] == 0
         assert provenance["files_without_unrecognized_count"] == 1
     finally:
         con.close()

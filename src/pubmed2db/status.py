@@ -116,6 +116,7 @@ def summarize(con: duckdb.DuckDBPyConnection) -> dict:
         loaded_files,
         last_load,
         skipped_records,
+        unrecognized,
         unrecognized_uncounted,
         baseline_years,
     ) = con.execute(
@@ -130,8 +131,11 @@ def summarize(con: duckdb.DuckDBPyConnection) -> dict:
             max(downloaded_at),
             count(*) FILTER (WHERE processed_at IS NOT NULL),
             max(processed_at),
-            coalesce(sum(n_failed), 0) + coalesce(sum(n_book_records), 0)
-                + coalesce(sum(n_unrecognized), 0),
+            coalesce(sum(n_failed), 0) + coalesce(sum(n_book_records), 0),
+            -- Kept out of the sum above: rejections and book records are
+            -- routine, whereas any unknown element means PubMed changed its
+            -- file format, and added in it would read as a few more skips.
+            coalesce(sum(n_unrecognized), 0),
             -- Loaded before data model 1.1, so never checked for unknown
             -- elements: the sum above skips them, and this keeps its 0 from
             -- reading as "checked, none found".
@@ -173,6 +177,7 @@ def summarize(con: duckdb.DuckDBPyConnection) -> dict:
         "pending_files": pending_files,
         "last_load": last_load,
         "skipped_records": skipped_records,
+        "unrecognized_elements": unrecognized,
         "files_without_unrecognized_count": unrecognized_uncounted,
         "article_versions": article_versions,
         "latest_documents": latest_documents,
@@ -262,6 +267,6 @@ def corpus_provenance(con: duckdb.DuckDBPyConnection) -> dict:
         # consumers a migrated corpus had been checked when only its newest
         # files had. The total is kept rather than nulled, because a non-zero
         # count from the newest files is the format-change signal it exists for.
-        "unrecognized_records_skipped": unrecognized or 0,
+        "unrecognized_elements_skipped": unrecognized or 0,
         "files_without_unrecognized_count": unrecognized_uncounted,
     }

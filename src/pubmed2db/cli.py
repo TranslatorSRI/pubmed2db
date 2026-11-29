@@ -698,12 +698,18 @@ def status(ctx: click.Context) -> None:
                 )
             )
         if s["skipped_records"]:
-            # Records the loader could not store: extractor rejections, book
-            # citations and unknown top-level elements (n_failed,
-            # n_book_records, n_unrecognized; the last means PubMed changed its
-            # format). Kept visible because they are otherwise invisible —
+            # Records the loader could not store: extractor rejections plus book
+            # citations. Kept visible because they are otherwise invisible —
             # they never become rows, so no count downstream is short.
             click.echo(f"           {s['skipped_records']} record(s) skipped while parsing")
+        if s["unrecognized_elements"]:
+            # A line of its own, never added to the one above: those skips are
+            # routine, and this one means PubMed changed its file format.
+            click.echo(
+                f"           {s['unrecognized_elements']} unrecognized element(s) skipped "
+                "while parsing: PubMed's file format may have changed "
+                "(`source_file.n_unrecognized` names the files)"
+            )
         if s["files_without_unrecognized_count"]:
             # Loaded before data model 1.1: the count above cannot include
             # their unknown elements, so don't let it read as a full check.

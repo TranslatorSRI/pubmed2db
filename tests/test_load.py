@@ -261,7 +261,7 @@ def test_registry_records_the_skip_counts(con, write_pubmed_gz, tmp_path):
 
 def test_registry_records_unrecognized_records(con, write_pubmed_gz, tmp_path):
     """Unknown top-level elements beside records the parser reads are counted
-    in the registry and in every rollup of the skip counts. (A file whose
+    in the registry and in both rollups, apart from the routine skips. (A file whose
     records the parser cannot reach is not loaded at all, so it has no count:
     `test_a_file_in_an_unknown_format_fails_and_stays_pending`.)"""
     import gzip
@@ -281,8 +281,10 @@ def test_registry_records_unrecognized_records(con, write_pubmed_gz, tmp_path):
     assert con.execute(
         "SELECT n_unrecognized FROM source_file WHERE file_name = ?", [path.name]
     ).fetchone() == (3,)
-    assert summarize(con)["skipped_records"] == 3
-    assert corpus_provenance(con)["unrecognized_records_skipped"] == 3
+    # Counted apart from the routine skips, which this file has none of.
+    assert summarize(con)["skipped_records"] == 0
+    assert summarize(con)["unrecognized_elements"] == 3
+    assert corpus_provenance(con)["unrecognized_elements_skipped"] == 3
 
 
 def test_publication_types_are_stored_with_names_and_order(loaded_con):
@@ -364,7 +366,7 @@ def test_corpus_provenance_names_the_cutoff(loaded_con):
         "deletions_loaded": 1,
         "records_failed": 0,
         "book_records_skipped": 0,
-        "unrecognized_records_skipped": 0,
+        "unrecognized_elements_skipped": 0,
         "files_without_unrecognized_count": 0,
     }
 
