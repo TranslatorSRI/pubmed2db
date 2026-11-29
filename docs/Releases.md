@@ -24,7 +24,7 @@ once the release PR has merged.
 - **Y** for a release with substantial changes or improvements. This is the usual release, one per milestone (`v1.1.0`, `v1.2.0`).
 - **Z** for smaller improvements and fixes (`v1.1.1`). A Z release can still change output values, since a value fix never moves the data model version; its release notes say which values change and whether an existing database needs a reload, the same as a Y release's.
 
-**The data model version** (`datamodel.DATA_MODEL_VERSION`, 1.0.0 since the build after `2026sep26`) is what consumers pin. It is standard semantic versioning, defined in [`docs/data-model/README.md`](./data-model/README.md#versioning-and-stability):
+**The data model version** (`datamodel.DATA_MODEL_VERSION`, currently 1.1.0) is what consumers pin. It is standard semantic versioning, defined in [`docs/data-model/README.md`](./data-model/README.md#versioning-and-stability):
 
 - **minor:** only additions, including a guarantee that leaves every old reading correct;
 - **major:** anything renamed, removed, or changed in meaning so that an old reading is now wrong, however mildly;
@@ -65,6 +65,8 @@ A major bump is often breaking for one output and harmless for another (1.0.0 re
    git tag -a 2026sep24 <sha> -m "pubmed2db used to create 2026sep24"
    git push origin 2026sep24
    ```
+
+   If the database is published, update the data model README's paragraph on which builds have one (["What pubmed2db produces"](data-model/README.md#what-pubmed2db-produces)), which names them and the date it was last true.
 
    The script prints the build name; it is `corpus.build_name` in the build's `metadata.json`. The README's ["Between runs"](../README.md#between-runs-what-to-keep-archive-and-delete) says what else the next run needs.
 
