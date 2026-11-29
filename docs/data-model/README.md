@@ -25,8 +25,9 @@ SELECT table_name, column_name, comment FROM duckdb_columns() WHERE schema_name 
 
 **Version.** This is data model **1.1.0**, which adds `schema.json` beside
 the NDJSON export to 1.0.0 (first produced by the data build after
-`2026sep26`). Earlier builds (`2026aug21`, `2026sep26`) predate the data model:
-current code refuses their databases, and their tables differ in the ways
+`2026sep26`). Earlier builds (`2026jun30` to `2026sep26`) predate the data
+model: current code refuses their databases, and their tables differ in the
+ways
 [listed in the changelog](https://github.com/TranslatorSRI/pubmed2db/blob/main/docs/data-model/Changelog.md).
 
 ## Contents
@@ -71,15 +72,28 @@ field's type and what it means, the same text as the
 Builds made by the Translator team are published at
 `https://stars.renci.org/var/babel_outputs/pubmed2db/<build>/`. A build is named
 for its cutoff: the UTC date NCBI posted the last file it loaded
-(`metadata.json`'s `corpus.build_name`). The two pre-1.0 builds, `2026aug21`
-and `2026sep26`, were named for the day their export finished. Every build's
-directory holds the NDJSON shards (with their `metadata.json` and
-`SHA256SUMS` from data model 1.0 on, and `schema.json` from 1.1) and a
-`manifests/` directory with the validation report and a sorted list of the
-build's PMIDs. From `2026nov08` on, it normally also holds the build's Slurm
-logs (`logs/`) and a CSV of its `source_file` table: the PubMed files it
-loaded, with the MD5 NCBI published for each. A build archived without either
-can lack it, so check before relying on them.
+(`metadata.json`'s `corpus.build_name`). Every build from data model 1.0 on
+(`2026nov08` and later) holds the NDJSON shards with their `metadata.json`
+and `SHA256SUMS` (and `schema.json` from 1.1), and a `manifests/` directory
+with the validation report and a sorted list of the build's PMIDs. It
+normally also holds the build's Slurm logs (`logs/`) and a CSV of its
+`source_file` table: the PubMed files it loaded, with the MD5 NCBI published
+for each. A build archived without either can lack it, so check before
+relying on them.
+
+Four earlier builds predate the data model. They were named for the day
+their export finished, hold less, and their records lack some of the fields
+[below](#the-ndjson-record). As listed on 2026-11-29:
+
+| Build | Its directory holds | Its records lack |
+| --- | --- | --- |
+| `2026jun30` | 16 shards (`pubmed_metadata_00000`–`00015`), nothing else | `identifiers`, `pub_date`, `publication_types` |
+| `2026aug5` | 16 shards, named the same way, and `validation_report.json.gz` | `pub_date`, `publication_types` |
+| `2026aug21` | 8 shards (`pubmed_metadata_0`–`7`); its validation report and PMID list are in the top-level `manifests/`, dated `20260821` | `publication_types` |
+| `2026sep26` | 8 shards, `manifests/` and `pubmed.duckdb` | nothing |
+
+Where they have `identifiers`, they write PMC IDs as `PMCID:…`, not
+`PMC:PMC…` (changelog, 1.0.0).
 
 **The database is published with only some builds, and no build from data
 model 1.0 on has one yet.** At 76 GB for `2026sep26`, `pubmed.duckdb` is not

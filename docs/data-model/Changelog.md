@@ -44,7 +44,10 @@ The first versioned data model, first built after `2026sep26`.
 
 ## Pre-1.0
 
-The `2026aug21` and `2026sep26` builds predate the data model. They carry no
+The `2026jun30`, `2026aug5`, `2026aug21` and `2026sep26` builds predate the
+data model; the
+[README](https://github.com/TranslatorSRI/pubmed2db/blob/main/docs/data-model/README.md#what-pubmed2db-produces)
+lists the NDJSON fields each lacks. They carry no
 version: no `pubmed2db_metadata` table and no `metadata.json`. Current
 pubmed2db refuses their databases, and their tables differ from 1.0 in the ways
 [listed under 1.0.0](#100). Unlike later builds, they are named for the day
