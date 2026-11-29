@@ -404,6 +404,12 @@ def check_export_metadata(
     shard fails ``shard-readable``. An export without the file (one from before
     data model 1.0) is a ``skip``: nothing to check against, not a failure.
 
+    ``schema.json`` is listed apart from the shards, under ``schema`` (from
+    data model 1.1; `export.write_export_metadata` says why), so it is
+    compared apart from them too: lumped in with ``files``, it would read as
+    a shard listed but missing. An export without the entry is not missing
+    one; it predates it.
+
     ``sha256`` is the hashes :func:`check_structure` took while it read the
     shards; a shard missing from it (one that read did not finish) is hashed here.
     """
@@ -450,6 +456,13 @@ def check_export_metadata(
         digest = sha256.get(shard.name) or file_sha256(shard)
         if digest != entry.get("sha256"):
             problems.append(f"{shard.name}: checksum differs from {METADATA_FILE}")
+    schema = metadata.get("schema")
+    if isinstance(schema, dict):
+        schema_path = export_dir / str(schema.get("name"))
+        if not schema_path.is_file():
+            problems.append(f"{schema_path.name}: listed but missing")
+        elif file_sha256(schema_path) != schema.get("sha256"):
+            problems.append(f"{schema_path.name}: checksum differs from {METADATA_FILE}")
     if records_total != expected_records:
         problems.append(f"{records_total:,} record(s) read, {expected_records:,} exported")
     report.record(
@@ -2252,7 +2265,7 @@ def run_validation(
     # reports what disappeared. Writing one from a failed run poisons that
     # comparison — a truncated or half-written export yields a short PMID set,
     # and the next run reports the recovered corpus as "N added" while the real
-    # drops go unnoticed. Since 05-validate.sbatch passes --manifest on every
+    # drops go unnoticed. Since 06-validate.sbatch passes --manifest on every
     # cluster run, that is now the default path rather than an explicit choice.
     #
     # WARN still writes, deliberately: the common warning is "Entrez was
@@ -2294,7 +2307,7 @@ def run_validation(
             export_metadata.get("data_model_version") if export_metadata else None
         ),
         # Absolute, so scripts/archive_build.py can match a report to its
-        # export from any working directory: 05-validate.sbatch passes paths
+        # export from any working directory: 06-validate.sbatch passes paths
         # relative to SLURM_SUBMIT_DIR.
         "inputs": {
             "export_dir": str(export_dir.resolve()),

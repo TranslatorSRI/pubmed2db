@@ -555,16 +555,13 @@ def test_the_doc_names_only_columns_that_exist(con):
     assert not unknown
 
 
-def test_the_doc_describes_every_ndjson_field_in_order():
-    import re
-
-    from pubmed2db.export import JSON_FIELDS
-
-    rows = [
-        line for line in _doc_section("The NDJSON record").splitlines() if line.startswith("| `")
-    ]
-    documented = [name for row in rows for name in re.findall(r"`([a-z_]+)`", row.split("|")[1])]
-    assert documented == list(JSON_FIELDS)
+def test_the_doc_describes_every_ndjson_field_from_the_code():
+    """The field table is rendered from `export._JSON_FIELDS`, the same text
+    every export writes into its schema.json, so the two cannot disagree."""
+    assert datamodel.render_ndjson_fields() in _doc_section("The NDJSON record"), (
+        "docs/data-model/README.md's NDJSON field table is stale: run "
+        "`uv run python -m pubmed2db.datamodel --docs docs/data-model/README.md`"
+    )
 
 
 def test_every_recipe_in_the_doc_runs(edge_con, tmp_path, monkeypatch):
@@ -647,4 +644,23 @@ def test_links_between_the_data_model_docs_resolve():
             target = DOCS / name
             if not target.is_file() or (anchor and anchor not in anchors(target)):
                 broken.append(f"{source.name}: {name}#{anchor}")
+    assert not broken
+
+
+def test_links_from_the_data_model_docs_into_the_repository_resolve():
+    """The data model docs also link other parts of the repository on `main`
+    (the per-version shape files, docs/JournalCatalog.md); renaming one would
+    strand the link with nothing to notice. Headings within the three docs are
+    the test above's."""
+    import re
+
+    repo = DOCS.parent.parent
+    link = r"https://github\.com/TranslatorSRI/pubmed2db/(blob|tree)/main/([\w./-]+)"
+
+    broken = []
+    for source in (DOC, CHANGELOG, REFERENCE):
+        for kind, path in re.findall(link, source.read_text()):
+            target = repo / path.rstrip("/")
+            if not (target.is_file() if kind == "blob" else target.is_dir()):
+                broken.append(f"{source.name}: {kind}/main/{path}")
     assert not broken

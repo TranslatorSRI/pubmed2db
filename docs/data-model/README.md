@@ -23,9 +23,11 @@ companions, each linked by absolute URL like everything else outside this file:
 SELECT table_name, column_name, comment FROM duckdb_columns() WHERE schema_name = 'main';
 ```
 
-**Version.** This is data model **1.1.0**, which adds one column to 1.0.0
-(first produced by the data build after `2026sep26`). Earlier builds (`2026aug21`, `2026sep26`) predate the data model:
-current code refuses their databases, and their tables differ in the ways
+**Version.** This is data model **1.1.0**, which adds `schema.json` beside
+the NDJSON export, and one column, `source_file.n_unrecognized`, to 1.0.0
+(first produced by the data build after `2026sep26`). Earlier builds
+(`2026jun30` to `2026sep26`) predate the data model: current code refuses
+their databases, and their tables differ in the ways
 [listed in the changelog](https://github.com/TranslatorSRI/pubmed2db/blob/main/docs/data-model/Changelog.md).
 
 ## Contents
@@ -46,7 +48,7 @@ current code refuses their databases, and their tables differ in the ways
 
 | Output | What it holds | Use it when |
 | --- | --- | --- |
-| `pubmed.duckdb` | Every table, with **every version** of every article, plus `latest_*` views of the current versions | You want history, joins across everything, or to run pubmed2db's own steps |
+| `pubmed.duckdb` | Every table, with **every version** of every article, plus `latest_*` views of the current versions. Published with only some builds (see below) | You want history, joins across everything, or to run pubmed2db's own steps |
 | NDJSON export (`pubmed_metadata_*.ndjson.gz`) | One JSON object per current PMID, with the [DocumentMetadataAPI](https://github.com/NCATSTranslator/DocumentMetadataAPI) field names | You need citation metadata, identifiers and abstracts, and nothing else (Babel, Node Annotator) |
 
 Every export directory also holds `metadata.json`. It records:
@@ -55,19 +57,54 @@ Every export directory also holds `metadata.json`. It records:
 - the record count (`records`: current articles);
 - the code and database it came from;
 - the corpus cutoff;
-- a SHA-256 for every file, repeated in `SHA256SUMS` for `sha256sum -c`.
+- a SHA-256 for every shard, repeated in `SHA256SUMS` for `sha256sum -c`.
 
-`pubmed2db validate` checks the directory against it and writes
+From data model 1.1, it also holds `schema.json`, a
+[JSON Schema](https://json-schema.org/draft/2020-12) for one record: each
+field's type and what it means, the same text as the
+[field table](#the-ndjson-record) below, as of the code that wrote the build.
+`metadata.json` gives its SHA-256 under `schema`, apart from the shards', so
+`SHA256SUMS` lists only the shards.
+
+`pubmed2db validate` checks the directory against `metadata.json` and writes
 `validation_report.json`, which repeats the data model version.
 
 Builds made by the Translator team are published at
 `https://stars.renci.org/var/babel_outputs/pubmed2db/<build>/`. A build is named
 for its cutoff: the UTC date NCBI posted the last file it loaded
-(`metadata.json`'s `corpus.build_name`). The two pre-1.0 builds, `2026aug21`
-and `2026sep26`, were named for the day their export finished. The directory holds the
-database, the NDJSON shards (with their `metadata.json` and `SHA256SUMS` from
-data model 1.0 on) and a `manifests/` directory with the validation report and
-a sorted list of the build's PMIDs.
+(`metadata.json`'s `corpus.build_name`). Every build from data model 1.0 on
+(`2026nov08` and later) holds the NDJSON shards with their `metadata.json`
+and `SHA256SUMS` (and `schema.json` from 1.1), and a `manifests/` directory
+with the validation report and a sorted list of the build's PMIDs. It
+normally also holds the build's Slurm logs (`logs/`) and a CSV of its
+`source_file` table: the PubMed files it loaded, with the MD5 NCBI published
+for each. A build archived without either can lack it, so check before
+relying on them.
+
+Four earlier builds predate the data model. They were named for the day
+their export finished, hold less, and their records lack some of the fields
+[below](#the-ndjson-record). As listed on 2026-11-29:
+
+| Build | Its directory holds | Its records lack |
+| --- | --- | --- |
+| `2026jun30` | 16 shards (`pubmed_metadata_00000`–`00015`), nothing else | `identifiers`, `pub_date`, `publication_types` |
+| `2026aug5` | 16 shards, named the same way, and `validation_report.json.gz` | `pub_date`, `publication_types` |
+| `2026aug21` | 8 shards (`pubmed_metadata_0`–`7`); its validation report and PMID list are in the top-level `manifests/`, dated `20260821` | `publication_types` |
+| `2026sep26` | 8 shards, `manifests/` and `pubmed.duckdb` | nothing |
+
+Where they have `identifiers`, they write PMC IDs as `PMCID:…`, not
+`PMC:PMC…` (changelog, 1.0.0).
+
+**The database is published with only some builds, and no build from data
+model 1.0 on has one yet.** At 76 GB for `2026sep26`, `pubmed.duckdb` is not
+copied to every build's directory. As of 2026-11-27, only `2026sep26` has
+one, and it predates the data model: current pubmed2db refuses to open it,
+and its tables differ from the ones described here in the ways
+[listed in the changelog](https://github.com/TranslatorSRI/pubmed2db/blob/main/docs/data-model/Changelog.md).
+DuckDB itself still opens it. List a build's directory before planning on its
+database. For a build without one, the NDJSON is all there is; a database of
+your own, built with pubmed2db from PubMed's files, holds whatever PubMed has
+published by the day you build it, not that build's cutoff.
 
 ### The size of a build
 
@@ -100,14 +137,16 @@ The per-version tables count every version, not just the current ones.
 
 ### Getting a build, and checking it
 
-**Download, don't query in place.** DuckDB can `ATTACH` a database over HTTPS
-read-only, but against this server even listing the tables of the 76 GB
-`2026sep26` database had not finished after five minutes (tried 2026-10-19).
+**Download a database, don't query it in place.** DuckDB can `ATTACH` a
+database over HTTPS read-only, but against this server even listing the
+tables of the 76 GB `2026sep26` database had not finished after five minutes
+(tried 2026-10-19).
 Download the files first.
 
 **Use HTTP/1.1, and resume.** The same day, an HTTP/2 transfer of that database
 dropped after 6 MB with `HTTP/2 stream 1 was not closed cleanly: INTERNAL_ERROR`.
-HTTP/1.1 with resume was reliable:
+HTTP/1.1 with resume was reliable. This only works for a build that publishes
+its database (above); for any other `<build>`, the server answers 404:
 
 ```bash
 BUILD=https://stars.renci.org/var/babel_outputs/pubmed2db/<build>
@@ -124,6 +163,9 @@ with the shards, then:
    directory. This fails for a shard that is missing, or that is intact but
    comes from another build, such as one left over from the previous download.
 3. Optionally, compare the records read against `metadata.json`'s `records`.
+4. Optionally, download `schema.json` too, and check records against it with
+   any JSON Schema validator. Check the file itself against `metadata.json`'s
+   `schema.sha256`; `SHA256SUMS` leaves it out, so step 2 passes without it.
 
 A truncated or corrupted shard needs none of this. DuckDB writes each shard as
 one gzip stream, so damage fails decompression, either as a premature end of
@@ -214,8 +256,13 @@ pubmed2db's own code enforces the rules on the database it writes:
 - It ignores the patch level, which is unused.
 - It refuses every database built before 1.0.
 
-The repository's tests pin each version's exact shape, and check that a minor
-version only ever adds to the one before it.
+The repository's tests pin
+[each version's exact shape](https://github.com/TranslatorSRI/pubmed2db/tree/main/tests/data_model),
+and check that a minor version only ever adds to the one before it. Those files
+are machine-readable, one per `MAJOR.MINOR`: every table and view with its
+tier and its columns' names and types, and the NDJSON field names. What each
+one means is in the
+[column reference](https://github.com/TranslatorSRI/pubmed2db/blob/main/docs/data-model/Reference.md).
 
 ## How article versions work
 
@@ -368,23 +415,31 @@ One JSON object per line, one line per row of `latest_article`. Every field is
 present on every record. Absent values are `""` or `[]`, never `null`. Records
 are not in PMID order.
 
+<!-- BEGIN GENERATED NDJSON FIELDS: python -m pubmed2db.datamodel --docs docs/data-model/README.md -->
+
 | Field | From | Notes |
 | --- | --- | --- |
-| `id` | `article.pmid` | `"PMID:<pmid>"` |
-| `identifiers` | `article_id` (`doi`, `pmc`) | `PMID:` first, then the DOI and PMC ID as CURIEs (`doi:10…`, `PMC:PMC…`), sorted. Values verbatim; match case-insensitively. `PMC:` follows Babel until Translator settles the prefix ([see below](#known-limitations)). |
-| `journal_name` | `journal.title` | `""` when the journal dimension has no row. |
-| `journal_abbrev` | `journal.abbreviation_medline` | |
-| `article_title` | `article.article_title` | |
-| `volume`, `issue` | `article` | |
-| `pub_year` | `pub_year`, else the leading year of `medline_date` | The *leading* year of a cross-year range, as NCBI's `sortpubdate` does. |
-| `pub_month` | `pub_month`, else the text after `medline_date`'s year | Month names fold to `Jan`…`Dec` (`03`, `March`, `Sept` → `Mar`, `Sep`). Seasons and ranges pass through (`Spring`, `Sep-Dec`). A cross-year range gives `Dec-1999 Jan`. |
+| `id` | `article.pmid` | The article's PMID as a CURIE, `PMID:<pmid>`. One record per PMID. |
+| `identifiers` | `article_id` (`doi`, `pmc`) | `PMID:` first, then the DOI and PMC ID as CURIEs (`doi:10…`, `PMC:PMC…`), sorted. Values verbatim; match case-insensitively. `PMC:` follows Babel until Translator settles the prefix ([Known limitations](https://github.com/TranslatorSRI/pubmed2db/blob/main/docs/data-model/README.md#known-limitations)). |
+| `journal_name` | `journal.title` | The journal's full title, as NCBI `esummary`'s `fulljournalname`. `""` when the journal dimension has no row. |
+| `journal_abbrev` | `journal.abbreviation_medline` | The journal's MEDLINE title abbreviation. `""` when the journal dimension has no row. |
+| `article_title` | `article.article_title` | The article's title, verbatim. |
+| `volume` | `article.volume` | The journal volume, verbatim: not always a number (`3 Suppl`). |
+| `issue` | `article.issue` | The journal issue, verbatim: not always a number (`Suppl`). |
+| `pub_year` | `article.pub_year`, else the leading year of `article.medline_date` | The year of publication. The *leading* year of a cross-year range, as NCBI's `sortpubdate` does. |
+| `pub_month` | `article.pub_month`, else the text after `article.medline_date`'s year | Month names fold to `Jan`…`Dec` (`03`, `March`, `Sept` → `Mar`, `Sep`). Seasons and ranges pass through (`Spring`, `Sep-Dec`). A cross-year range gives `Dec-1999 Jan`. |
 | `pub_day` | `article.pub_day` | Verbatim (`05` stays `05`). |
-| `pub_date` | `medline_date`, else year + normalized month + day | PubMed's own date string, the same as `esummary`'s `pubdate`. Render citations from this; sort on `pub_year`. |
+| `pub_date` | `article.medline_date`, else year + normalized month + day | PubMed's own date string, the same as `esummary`'s `pubdate`. Render citations from this; sort on `pub_year`. |
 | `publication_types` | `publication_type` | `[{"id": "MESH:D016454", "name": "Review"}, …]` in PubMed's order. |
 | `abstract` | `abstract_text` | Sections joined with a space, labels dropped. |
 
-The field list, and the SQL that computes each field, live in one place in the
-code (`export._JSON_FIELDS`); the data model's tests pin the list.
+<!-- END GENERATED NDJSON FIELDS -->
+
+The field list, the SQL that computes each field and the notes above live in
+one place in the code (`export._JSON_FIELDS`); the data model's tests pin the
+list. Every export from 1.1 on writes the same notes, with each field's JSON
+type, into its `schema.json`, so a build describes itself in the words of the
+code that wrote it.
 
 ## What is not in the data
 
