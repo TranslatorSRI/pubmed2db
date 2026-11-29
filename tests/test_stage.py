@@ -19,6 +19,7 @@ from pubmed2db.load import _VERSIONED_TABLES, load_file, load_files, load_staged
 from pubmed2db.stage import (
     BAD,
     MANIFEST,
+    MANIFEST_VERSION,
     PART,
     Manifest,
     Shard,
@@ -307,6 +308,20 @@ def test_stage_skips_what_is_fresh_and_restages_what_changed(two_files, tmp_path
     with caplog.at_level(logging.INFO, logger="pubmed2db.stage"):
         assert path.name not in find_shards(stage_dir, [path])
     assert "not usable: staged by v0.0-other" in caplog.text
+
+    # A manifest from before an upgrade is stale, not damaged: one counted
+    # INFO line for all of them, not a WARNING per shard.
+    data["manifest_version"] = 1
+    manifest_path.write_text(json.dumps(data))
+    reason = find_shard(stage_dir, path)
+    assert reason == (
+        f"staged by other pubmed2db code (manifest version 1, this code writes {MANIFEST_VERSION})"
+    )
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="pubmed2db.stage"):
+        assert path.name not in find_shards(stage_dir, [path])
+    assert f"1 staged file(s) not usable: {reason}" in caplog.text
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
 
     # A missing or unreadable manifest is not a shard either.
     manifest_path.write_text("{")

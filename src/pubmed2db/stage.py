@@ -58,6 +58,18 @@ BAD = ".bad"
 _SUFFIX = ".xml.gz"
 
 
+class ManifestVersionMismatch(ValueError):
+    """A manifest written by code with another ``MANIFEST_VERSION``.
+
+    Not damage: every shard staged before an upgrade reads this way, so
+    `find_shard` returns it as a reason for `find_shards`' one counted line
+    rather than warning once per shard as it does for an unreadable manifest.
+    """
+
+    def __init__(self, found: object) -> None:
+        super().__init__(f"manifest version {found!r}, this code writes {MANIFEST_VERSION}")
+
+
 @dataclass
 class Manifest:
     """What one shard holds and where it came from; ``manifest.json``."""
@@ -98,7 +110,7 @@ class Manifest:
     def read(cls, path: Path) -> Manifest:
         data = json.loads(path.read_text())
         if data.get("manifest_version") != MANIFEST_VERSION:
-            raise ValueError(f"manifest version {data.get('manifest_version')!r}")
+            raise ManifestVersionMismatch(data.get("manifest_version"))
         return cls(**data)
 
 
@@ -222,6 +234,8 @@ def find_shard(stage_dir: str | Path, xml_path: str | Path) -> Shard | str:
         return "not staged"
     try:
         manifest = Manifest.read(path / MANIFEST)
+    except ManifestVersionMismatch as exc:
+        return f"staged by other pubmed2db code ({exc})"
     except (OSError, ValueError, TypeError) as exc:
         logger.warning("%s: unreadable manifest (%s); will re-stage", path, exc)
         return "unreadable manifest"
