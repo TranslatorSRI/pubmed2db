@@ -611,3 +611,22 @@ def test_links_between_the_data_model_docs_resolve():
             if not target.is_file() or (anchor and anchor not in anchors(target)):
                 broken.append(f"{source.name}: {name}#{anchor}")
     assert not broken
+
+
+def test_links_from_the_data_model_docs_into_the_repository_resolve():
+    """The data model docs also link other parts of the repository on `main`
+    (the per-version shape files, docs/JournalCatalog.md); renaming one would
+    strand the link with nothing to notice. Headings within the three docs are
+    the test above's."""
+    import re
+
+    repo = DOCS.parent.parent
+    link = r"https://github\.com/TranslatorSRI/pubmed2db/(blob|tree)/main/([\w./-]+)"
+
+    broken = []
+    for source in (DOC, CHANGELOG, REFERENCE):
+        for kind, path in re.findall(link, source.read_text()):
+            target = repo / path.rstrip("/")
+            if not (target.is_file() if kind == "blob" else target.is_dir()):
+                broken.append(f"{source.name}: {kind}/main/{path}")
+    assert not broken
