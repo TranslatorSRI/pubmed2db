@@ -242,8 +242,13 @@ pubmed2db's own code enforces the rules on the database it writes:
 - It ignores the patch level, which is unused.
 - It refuses every database built before 1.0.
 
-The repository's tests pin each version's exact shape, and check that a minor
-version only ever adds to the one before it.
+The repository's tests pin
+[each version's exact shape](https://github.com/TranslatorSRI/pubmed2db/tree/main/tests/data_model),
+and check that a minor version only ever adds to the one before it. Those files
+are machine-readable, one per `MAJOR.MINOR`: every table and view with its
+tier and its columns' names and types, and the NDJSON field names. What each
+one means is in the
+[column reference](https://github.com/TranslatorSRI/pubmed2db/blob/main/docs/data-model/Reference.md).
 
 ## How article versions work
 
