@@ -99,6 +99,31 @@ def test_stage_then_load_matches_a_direct_load(two_files, tmp_path):
     ).fetchone()
 
 
+def test_a_staged_file_records_its_unrecognized_elements(write_pubmed_gz, tmp_path):
+    """The skip counts reach `source_file` through the shard's manifest, so a
+    count the manifest leaves out reads 0 on the staged path alone. Unknown
+    top-level elements are the one count the shared fixtures never set."""
+    import gzip
+
+    with gzip.open(write_pubmed_gz("pubmed25n0001"), "rt", encoding="utf-8") as handle:
+        xml = handle.read()
+    path = tmp_path / "pubmed25n0007.xml.gz"
+    with gzip.open(path, "wt", encoding="utf-8") as handle:
+        handle.write(xml.replace("</PubmedArticleSet>", "<Mystery/><Mystery/></PubmedArticleSet>"))
+    files = [(path, "baseline")]
+
+    manifest = stage_file(path, "baseline", tmp_path / "stage")
+    assert manifest.n_unrecognized == 2
+    staged_con = connect(tmp_path / "staged.duckdb")
+    shards = find_shards(tmp_path / "stage", [path])
+    assert load_files(staged_con, files, shards=shards) == (1, [])
+
+    direct = connect(tmp_path / "direct.duckdb")
+    load_file(direct, path, kind="baseline")
+    assert _registry(staged_con) == _registry(direct)
+    assert staged_con.execute("SELECT n_unrecognized FROM source_file").fetchone() == (2,)
+
+
 def test_a_group_of_shards_is_one_transaction(two_files, tmp_path, con, monkeypatch):
     """A failure in the middle of a group leaves nothing behind, then the
     group is retried file by file, and the shard at fault is set aside."""
