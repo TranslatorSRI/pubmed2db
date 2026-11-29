@@ -79,8 +79,12 @@ explains its part; this table is only a map.
   table is the deliberate alternative to an extra version level for "breaks
   some consumers but not others". **Never edit an existing version's
   golden file:** `test_minor_versions_only_add` compares consecutive files, and
-  rewriting one erases the evidence it checks. Things that are easy to get
-  wrong:
+  rewriting one erases the evidence it checks. For the same reason they stay
+  one file per version in `tests/data_model/`, which the data model README
+  links: a single file with old versions found through git tags would let a
+  regeneration change the shape with no bump, and moving them to
+  `docs/data-model/` would make their JSON layout part of the contract, for
+  little over `Reference.md`. Things that are easy to get wrong:
   - **Tiers live in the comments.** Each table comment starts with `Stable.`,
     `Provenance.` or `Internal.`; `datamodel.describe` reads the tier from
     there. Only internal tables (`pipeline_run`) are outside the contract.
