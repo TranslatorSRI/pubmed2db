@@ -102,6 +102,46 @@ def test_named_sections_exist():
     assert checked > 5
 
 
+#: A release step named by number alone: in ``docs/Releases.md`` itself,
+#: ``step 3`` outside the text of a link; elsewhere, ``docs/Releases.md, step 6``.
+_BARE_STEP_IN_RELEASES = re.compile(r"(?<!\[)\bstep \d\b(?!\]\(#\d-)")
+_BARE_STEP_ELSEWHERE = re.compile(r"Releases\.md`?\)?\s*(?:,|->|→)?\s*steps? \d")
+
+
+def test_release_steps_are_named_in_a_form_that_is_checked():
+    """A bare step number survives a renumbering while pointing at the wrong
+    step: removing a step from ``docs/Releases.md`` left AGENTS.md's "step 7"
+    naming the milestone instead of the release notes, and nothing failed.
+    The steps are headings that begin with their number, so a link to one
+    (``[step 3](#3-build-…)``) or a prose pointer quoting one
+    (``docs/Releases.md, "6. Tag the version"``) carries the number in what
+    the tests above resolve, and a renumbering breaks it loudly."""
+    releases = REPO_ROOT / "docs/Releases.md"
+    bare = [
+        f"docs/Releases.md: {match.group(0)!r}"
+        for match in _BARE_STEP_IN_RELEASES.finditer(releases.read_text())
+    ]
+    sources = _files("*.md", "**/*.md", "src/**/*.py", "tests/*.py", "slurm/*", "scripts/*")
+    bare += [
+        f"{source.relative_to(REPO_ROOT)}: {match.group(0)!r}"
+        for source in sources
+        if source not in (releases, Path(__file__).resolve())  # this file quotes the form
+        for match in _BARE_STEP_ELSEWHERE.finditer(re.sub(r"\s+", " ", source.read_text()))
+    ]
+    # A link's text and anchor must agree, or "step 3" could point at step 4.
+    bare += [
+        f"docs/Releases.md: {match.group(0)!r}"
+        for match in re.finditer(r"\[step (\d)\]\(#(\d)-", releases.read_text())
+        if match.group(1) != match.group(2)
+    ]
+    assert not bare, "\n".join(bare)
+    # The headings this relies on: a step that stops being one fails here.
+    assert [h for h in headings(releases) if re.match(r"\d\. ", h)][:2] == [
+        "1. Plan",
+        "2. Cut the release branch",
+    ]
+
+
 def test_docs_named_in_code_exist():
     """A comment that says ``docs/Memory.md asks …`` names no section, but
     the file still has to be there."""
