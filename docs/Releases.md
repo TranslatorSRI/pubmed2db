@@ -1,10 +1,12 @@
 # Releasing pubmed2db
 
 Every release pairs a **code version** (`v1.1.0`) with the **data build** it
-produced (`2026sep26`). The release branch is where the two meet: the cluster
-runs from it, the bugs that run turns up are fixed on it or in the PRs feeding
-it, and the data-build tag is cut from it. The version tag is cut from `main`
-once the release PR has merged.
+produced (`2026sep26`). Feature PRs merge into `main` as each is reviewed, so
+`main` collects what the next release will carry. The release branch is cut
+from `main` and is where the code and the build meet: the cluster runs from it,
+the bugs that run turns up are fixed in PRs against it, and the data-build tag
+is cut from it. The version tag is cut from `main` once the release PR has
+merged.
 
 ## Names
 
@@ -12,7 +14,7 @@ once the release PR has merged.
 | --- | --- | --- |
 | Milestone | `pubmed2db v<version>`, due on the planned build date | "pubmed2db v1.1" |
 | Release branch | `pubmed2db-v<version>` | `pubmed2db-v1.1` |
-| Release PR | `pubmed2db v<version>`, stacked on the last feature PR; `pubmed2db v<version>: <what it changes>` once the release branch carries changes of its own (step 3) | "pubmed2db v1.1"; "pubmed2db v1.2: hold freed memory so the export finishes on the cluster, and log what explains a refused allocation" |
+| Release PR | `pubmed2db v<version>`, against `main`; `pubmed2db v<version>: <what it changes>` once the release branch carries changes of its own (step 3) | "pubmed2db v1.1"; "pubmed2db v1.2: hold freed memory so the export finishes on the cluster, and log what explains a refused allocation" |
 | Data-build tag | the UTC date NCBI posted the last file the build loaded, its cutoff (step 4); unknown until the download, so write `2026sepNN` in anything drafted before the run | `2026sep24` |
 | Version tag and GitHub release | `v<version>.<patch>` / "pubmed2db v<version>.<patch>" | `v1.1.0` |
 
@@ -40,22 +42,24 @@ A major bump is often breaking for one output and harmless for another (1.0.0 re
    - Open a milestone named for the version, with the planned build date as its due date. It is named for the version, not the date, so a build that slips does not leave it misnamed; the data-build tag records the actual date.
    - Put the build's issues and PRs on it. An item the run only has to *observe*, such as a measurement read from its logs, goes on the next milestone, with a line in the release PR's post-run checklist to record what the run showed.
    - Decide whether the release changes the data model, and at which level. `tests/test_data_model.py` fails on any shape change that was not bumped, but only a person can spot a change of meaning, so ask of every merged PR: does a consumer need to read anything differently? If code reading it the old way is now wrong, the bump is major; if the old reading still holds and the PR only promises more, it is minor. A PR that only changes values (a parsing fix, an upstream library that parses differently) does not bump the version; list it in the release notes, with whether it needs a reload.
-   - Feature PRs may be stacked on each other, and each is reviewed on its own.
+   - Merge each feature PR into `main` once it is reviewed, with a merge commit (see [below](#why-merge-commits-not-squash)). Nothing waits for the run: the run's job is to catch what the merged features got wrong, and the release branch is where those fixes go (step 3).
+   - A feature PR may be stacked on another; each is reviewed on its own, and they merge in stack order. The repository deletes a merged branch, and GitHub then retargets the next PR onto `main`, but it does not re-read that PR's closing keywords. After each retarget, check `gh pr view <N> --json closingIssuesReferences`, and if an issue is missing, edit the description. Saving it unchanged is not enough: in the v1.1 cycle, #58's `Closes #11. Closes #37.` stayed unlinked through its retarget and through an unchanged re-save, and linked as soon as one of its sentences changed.
 
 2. **Cut the release branch.**
-   - Branch from the tip of the last PR in the stack, or from `main` if there is no stack.
+   - Branch from `main` once the milestone's feature PRs have merged. One still in review when the build has to start moves to the next milestone rather than holding the release.
    - Set `version` in `pyproject.toml` to the release's version (`1.2.0` for v1.2) and run `uv lock`. It is the only place the code version is written: `pubmed2db --version`, and a database built outside a git checkout, read it from there.
-   - Open the release PR on the milestone, with that same branch as its base, so its diff shows only what the release branch adds. GitHub retargets it onto `main` once the feature PRs beneath it merge (step 5).
-   - Its description lists the PRs it carries, anything the build needs that a routine run does not (a reload, new outbound hosts, new settings), and a checklist to clear before the run.
+   - Open the release PR on the milestone, against `main`. Its diff starts as the version bump alone and grows with whatever the run makes the release branch add.
+   - Its description lists the PRs merged into `main` since the last version tag, which is what the release carries, anything the build needs that a routine run does not (a reload, new outbound hosts, new settings), and a checklist to clear before the run.
    - Every item on that checklist is required. Something worth doing only if convenient goes on the next release's checklist instead: v1.1's one "optionally" item, the DuckDB cgroup probe, was the one skipped.
 
 3. **Build on the cluster from the release branch** ([`slurm/README.md`](../slurm/README.md)).
    - Copy this build's lines from `data/logs/submit.log` into the release PR: `submit.sh` appends the command and commit behind every job it submits. The step logs carry the rest: each opens with the commit, the allocation and every setting it ran with, overrides included, and each command then logs DuckDB's effective limits ([`slurm/README.md`](../slurm/README.md#monitoring-memory-and-runtime)). The v1.1 build's logs had none of this, so its limits had to be confirmed from memory.
 
    Fix what the run turns up:
-   - Put the fixes in a PR against the release branch (#58 for v1.1), so they are reviewed and described like any other change, and merge it into the release branch. A fix committed straight to the release branch instead, as v1.2's memory work was, has no title of its own in the generated release notes (step 7), so the release PR's title must say what it does.
-   - GitHub links a closing keyword only while the PR's base is the default branch, so one in that PR does nothing. An issue the run answers gets `Closes #N` in the **release** PR. But the release PR is stacked on a feature branch too, so those keywords need checking once it is retargeted onto `main` (step 5).
-   - Fix anything that belongs to a feature PR in that PR, then **merge** its branch into the release branch.
+   - Put the fixes in a PR against the release branch (#58 for v1.1), so they are reviewed and described like any other change, and merge it into the release branch. A fix committed straight to the release branch instead, as v1.2's memory work was, has no title of its own in the generated release notes (step 6), so the release PR's title must say what it does.
+   - The features are already on `main` by now, so a bug in one is fixed the same way, in a PR against the release branch rather than a follow-up to the feature's PR. The fix reaches `main` when the release PR merges.
+   - GitHub links a closing keyword only while the PR's base is the default branch, so one in a PR against the release branch does nothing. An issue the run answers gets `Closes #N` in the **release** PR, which is against `main`.
+   - Leave `main` out of the release branch while the build runs: a feature that merges after the cut belongs to the next release, and the build should be of the code that was cut.
    - Merge rather than rebase: the commit the cluster ran has to stay reachable.
 
 4. **Archive, publish and tag the data build.** Once `validate` has passed, move the export out of `data/json` as a build directory, copy it (and the database, if it is published) to stars, and tag the exact commit the cluster ran, recording that commit in the release PR:
@@ -81,16 +85,12 @@ A major bump is often breaking for one output and harmless for another (1.0.0 re
    git describe --match '20*'   # the data build:    2026sep26
    ```
 
-5. **Merge the feature PRs into `main`**, in stack order, with **merge commits** (see below). The repository deletes a merged branch, and GitHub then retargets the next PR in the stack onto `main`.
-
-   GitHub does not re-read a PR's closing keywords when it retargets the PR. After each retarget, check `gh pr view <N> --json closingIssuesReferences`, and if an issue is missing, edit the description. Saving it unchanged is not enough: in the v1.1 cycle, #58's `Closes #11. Closes #37.` stayed unlinked through its retarget and through an unchanged re-save, and linked as soon as one of its sentences changed.
-
-6. **Wrap up the release PR.**
+5. **Wrap up the release PR.**
    - Bring its description up to date: what shipped, what was deferred, and how the run went.
    - Record the run's measurements in the repo, not only in the description: `slurm/README.md`'s run tables take the timings and peaks, and each issue the run answered gets its numbers in a comment. The description links to them. It is read at review and at changelog time and never again, so it cannot be the only copy.
    - Merge it with a merge commit.
 
-7. **Tag the version on `main` and publish it.** Pull `main` and tag the release PR's merge commit, by its id rather than `HEAD` in case something else has merged since:
+6. **Tag the version on `main` and publish it.** Pull `main` and tag the release PR's merge commit, by its id rather than `HEAD` in case something else has merged since:
 
    ```bash
    git switch main && git pull
@@ -105,13 +105,13 @@ A major bump is often breaking for one output and harmless for another (1.0.0 re
 
    Value fixes are not in the data model changelog, so these notes are the only place consumers find them ([`docs/data-model/README.md`](./data-model/README.md#versioning-and-stability) sends them here). Above the generated list, name every PR that changes output values, say for each whether an existing database needs a reload, and say whether this release's data build has it: a build on a fresh database does, one that continued an older database does only if it reloaded the files.
 
-8. **Close the milestone.** Move anything still open on it to the next version's milestone or to one of the undated ones ("Needed soon", "Needed later", "Not urgent"). Never rename a milestone to reuse it for the next version: its closed items are the record of what that version shipped.
+7. **Close the milestone.** Move anything still open on it to the next version's milestone or to one of the undated ones ("Needed soon", "Needed later", "Not urgent"). Never rename a milestone to reuse it for the next version: its closed items are the record of what that version shipped.
 
 ## Why merge commits, not squash
 
 Squashing replaces a branch's commits with a new one on `main`. That breaks two things this process relies on:
 
-- **Stacked PRs.** A PR stacked on a squashed branch shows its parent's commits again, and has to be rebased before it can merge.
+- **Stacked PRs.** A PR stacked on a squashed branch shows its parent's commits again, and has to be rebased before it can merge. That includes a feature stacked on another and a fix PR against the release branch.
 - **Tags.** The data-build tag points at the commit the cluster actually ran. A squash leaves that commit off `main`'s history, and `git describe` and the release's changelog comparison lose track of it.
 
 Merge commits keep every commit that was built, tagged or reviewed on `main`.
