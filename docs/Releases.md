@@ -13,7 +13,7 @@ merged.
 | Thing | Form | Example |
 | --- | --- | --- |
 | Milestone | `pubmed2db v<version>`, due on the planned build date | "pubmed2db v1.1" |
-| Release branch | `pubmed2db-v<version>` | `pubmed2db-v1.1` |
+| Release branch | `pubmed2db-v<version>`; for a patch release, re-created from that line's latest version tag ([Patch releases](#patch-releases)) | `pubmed2db-v1.1` |
 | Release PR | `pubmed2db v<version>`, against `main`; `pubmed2db v<version>: <what it changes>` once the release branch carries changes of its own ([step 3](#3-build-on-the-cluster-from-the-release-branch)) | "pubmed2db v1.1"; "pubmed2db v1.2: hold freed memory so the export finishes on the cluster, and log what explains a refused allocation" |
 | Data-build tag | the UTC date NCBI posted the last file the build loaded, its cutoff ([step 4](#4-archive-publish-and-tag-the-data-build)); unknown until the download, so write `2026sepNN` in anything drafted before the run | `2026sep24` |
 | Version tag and GitHub release | `v<version>.<patch>` / "pubmed2db v<version>.<patch>" | `v1.1.0` |
@@ -24,7 +24,7 @@ merged.
 
 - **X** for a rewrite: a new language, framework or code organization.
 - **Y** for a release with substantial changes or improvements. This is the usual release, one per milestone (`v1.1.0`, `v1.2.0`).
-- **Z** for smaller improvements and fixes (`v1.1.1`). A Z release can still change output values, since a value fix never moves the data model version; its release notes say which values change and whether an existing database needs a reload, the same as a Y release's.
+- **Z** for smaller improvements and fixes (`v1.1.1`), cut as [Patch releases](#patch-releases) describes. A Z release can still change output values, since a value fix never moves the data model version; its release notes say which values change and whether an existing database needs a reload, the same as a Y release's.
 
 **The data model version** (`datamodel.DATA_MODEL_VERSION`, currently 1.1.0) is what consumers pin. It is standard semantic versioning, defined in [`docs/data-model/README.md`](./data-model/README.md#versioning-and-stability):
 
@@ -119,6 +119,37 @@ Value fixes are not in the data model changelog, so these notes are the only pla
 ### 7. Close the milestone
 
 Move anything still open on it to the next version's milestone or to one of the undated ones ("Needed soon", "Needed later", "Not urgent"). Never rename a milestone to reuse it for the next version: its closed items are the record of what that version shipped.
+
+## Patch releases
+
+A patch release (`v1.3.1`) fixes the release a database is already on. When `main` holds nothing since the last version tag that the fix should not ship with, it is an ordinary release with a Z version, following the steps above. Because feature PRs merge as they are reviewed, `main` usually does hold more, and the patch is cut from the last release instead.
+
+**Which release a patch belongs to is set by the database, not by `main`.** A minor version of the data model adds columns, and the first command of newer code to open a database adds them and stamps it, after which older code refuses that database ([README, "`load --force` or a fresh database?"](../README.md#load---force-or-a-fresh-database)). So:
+
+- While `main` is on a newer data model than the production database, a fix ships from the release the database is on. Running `main`'s code against that database would upgrade it ahead of the release meant to do so.
+- Once a release's build has opened the database, there is no going back: a fix is a patch of that release, or, while its build is still running, a fix PR against its release branch ([step 3](#3-build-on-the-cluster-from-the-release-branch)).
+
+Read the database's version without pubmed2db, since **a pubmed2db command of a newer data model upgrades the database it opens, `status` included**; only `stage` and `validate` open it read-only:
+
+```bash
+uv run python -c "import duckdb; print(duckdb.connect('data/pubmed.duckdb', read_only=True).execute(\"SELECT value FROM pubmed2db_metadata WHERE key = 'data_model_version'\").fetchone()[0])"
+```
+
+This imports DuckDB alone, and leaves the file byte for byte as it was (checked on 2026-11-29, when `status` from 1.1.0 code stamped the same 1.0.0 database 1.1.0). Compare it with `DATA_MODEL_VERSION` in `src/pubmed2db/datamodel.py` on `main`.
+
+**A patch never changes the data model.** A bump on an older line would give its version a second meaning beside the one `main` is already building. A fix that needs one waits for the next minor release.
+
+**Copy the production database before a minor release's build** if a patch of the previous line might still be needed: once the build has opened it, the copy is the only database that line's code can open.
+
+To cut `v1.3.1` while `main` is ahead:
+
+- Open a milestone `pubmed2db v1.3.1` and put the fixes' issues on it.
+- Re-create the release branch `pubmed2db-v1.3` from the line's latest version tag (`git switch -c pubmed2db-v1.3 v1.3.0`); it was deleted when its release PR merged. Set `version` to `1.3.1` and run `uv lock`.
+- Make each fix a PR against that branch, reviewed and merged like a feature PR. A bug that `main` shares is fixed here once, and reaches `main` when the branch merges back, below.
+- Build from the branch and archive and tag the data build ([step 3](#3-build-on-the-cluster-from-the-release-branch), [step 4](#4-archive-publish-and-tag-the-data-build)).
+- Tag `v1.3.1` on the branch, at the commit the build ran, not on `main`, which holds the next release's code. Publish the GitHub release from that tag, with notes from `v1.3.0`, and check that the generated list names the fix PRs, since they merged into a branch other than the default.
+- Merge the branch back into `main` with a PR, "pubmed2db v1.3.1", and a merge commit. That carries the fixes forward, puts `v1.3.1` in `main`'s history for `git describe`, and is where any conflict with `main`'s newer code is resolved. It is also where `Closes #N` goes, because the fix PRs' base was not the default branch. If `pyproject.toml`'s `version` conflicts, keep `main`'s.
+- Close the milestone.
 
 ## Why merge commits, not squash
 
