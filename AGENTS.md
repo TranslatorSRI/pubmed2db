@@ -77,9 +77,13 @@ explains its part; this table is only a map.
   needs an entry in `docs/data-model/Changelog.md` saying, per
   output, what consumers must do; a test checks that it exists. That per-output
   table is the deliberate alternative to an extra version level for "breaks
-  some consumers but not others". **Never edit an existing version's
+  some consumers but not others". **Never edit a settled version's
   golden file:** `test_minor_versions_only_add` compares consecutive files, and
-  rewriting one erases the evidence it checks. For the same reason they stay
+  rewriting one erases the evidence it checks. An unsettled version's file is
+  regenerated whenever its shape changes; check first that no tag on GitHub
+  contains the commit that set `DATA_MODEL_VERSION` to it (`git tag --contains`
+  after a `git fetch --tags`). That is how 1.1.0 gained `source_file.n_unrecognized`
+  unbumped (#85). For the same reason they stay
   one file per version in `tests/data_model/`, which the data model README
   links: a single file with old versions found through git tags would let a
   regeneration change the shape with no bump, and moving them to

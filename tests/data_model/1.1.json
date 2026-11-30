@@ -307,7 +307,8 @@
         "n_articles INTEGER",
         "n_deletions INTEGER",
         "n_failed INTEGER",
-        "n_book_records INTEGER"
+        "n_book_records INTEGER",
+        "n_unrecognized INTEGER"
       ]
     }
   },

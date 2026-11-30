@@ -19,6 +19,7 @@ from pubmed2db.load import _VERSIONED_TABLES, load_file, load_files, load_staged
 from pubmed2db.stage import (
     BAD,
     MANIFEST,
+    MANIFEST_VERSION,
     PART,
     Manifest,
     Shard,
@@ -45,7 +46,7 @@ def _tables(con) -> dict[str, list[tuple]]:
 def _registry(con) -> list[tuple]:
     return con.execute(
         "SELECT file_name, kind, n_articles, n_deletions, n_failed, n_book_records, "
-        "processed_at IS NOT NULL FROM source_file ORDER BY file_name"
+        "n_unrecognized, processed_at IS NOT NULL FROM source_file ORDER BY file_name"
     ).fetchall()
 
 
@@ -99,6 +100,31 @@ def test_stage_then_load_matches_a_direct_load(two_files, tmp_path):
     ).fetchone()
 
 
+def test_a_staged_file_records_its_unrecognized_elements(write_pubmed_gz, tmp_path):
+    """The skip counts reach `source_file` through the shard's manifest, so a
+    count the manifest leaves out reads 0 on the staged path alone. Unknown
+    top-level elements are the one count the shared fixtures never set."""
+    import gzip
+
+    with gzip.open(write_pubmed_gz("pubmed25n0001"), "rt", encoding="utf-8") as handle:
+        xml = handle.read()
+    path = tmp_path / "pubmed25n0007.xml.gz"
+    with gzip.open(path, "wt", encoding="utf-8") as handle:
+        handle.write(xml.replace("</PubmedArticleSet>", "<Mystery/><Mystery/></PubmedArticleSet>"))
+    files = [(path, "baseline")]
+
+    manifest = stage_file(path, "baseline", tmp_path / "stage")
+    assert manifest.n_unrecognized == 2
+    staged_con = connect(tmp_path / "staged.duckdb")
+    shards = find_shards(tmp_path / "stage", [path])
+    assert load_files(staged_con, files, shards=shards) == (1, [])
+
+    direct = connect(tmp_path / "direct.duckdb")
+    load_file(direct, path, kind="baseline")
+    assert _registry(staged_con) == _registry(direct)
+    assert staged_con.execute("SELECT n_unrecognized FROM source_file").fetchone() == (2,)
+
+
 def test_a_group_of_shards_is_one_transaction(two_files, tmp_path, con, monkeypatch):
     """A failure in the middle of a group leaves nothing behind, then the
     group is retried file by file, and the shard at fault is set aside."""
@@ -114,7 +140,7 @@ def test_a_group_of_shards_is_one_transaction(two_files, tmp_path, con, monkeypa
     assert con.execute("SELECT DISTINCT source_file FROM article").fetchall() == [
         ("pubmed25n0001.xml.gz",)
     ]
-    assert _registry(con) == [("pubmed25n0001.xml.gz", "baseline", 3, 0, 0, 0, True)]
+    assert _registry(con) == [("pubmed25n0001.xml.gz", "baseline", 3, 0, 0, 0, 0, True)]
     assert not bad.path.exists() and bad.path.with_name(bad.path.name + BAD).is_dir()
     assert not shards["pubmed25n0001.xml.gz"].path.exists()
 
@@ -282,6 +308,20 @@ def test_stage_skips_what_is_fresh_and_restages_what_changed(two_files, tmp_path
     with caplog.at_level(logging.INFO, logger="pubmed2db.stage"):
         assert path.name not in find_shards(stage_dir, [path])
     assert "not usable: staged by v0.0-other" in caplog.text
+
+    # A manifest from before an upgrade is stale, not damaged: one counted
+    # INFO line for all of them, not a WARNING per shard.
+    data["manifest_version"] = 1
+    manifest_path.write_text(json.dumps(data))
+    reason = find_shard(stage_dir, path)
+    assert reason == (
+        f"staged by other pubmed2db code (manifest version 1, this code writes {MANIFEST_VERSION})"
+    )
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="pubmed2db.stage"):
+        assert path.name not in find_shards(stage_dir, [path])
+    assert f"1 staged file(s) not usable: {reason}" in caplog.text
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
 
     # A missing or unreadable manifest is not a shard either.
     manifest_path.write_text("{")

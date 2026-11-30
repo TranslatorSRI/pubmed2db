@@ -51,11 +51,23 @@ from .util import current_rss_gib, eta_str, fmt_duration, peak_rss_gib
 
 logger = logging.getLogger(__name__)
 
-MANIFEST_VERSION = 1
+MANIFEST_VERSION = 2  # 2: n_unrecognized (data model 1.1)
 MANIFEST = "manifest.json"
 PART = ".part"
 BAD = ".bad"
 _SUFFIX = ".xml.gz"
+
+
+class ManifestVersionMismatch(ValueError):
+    """A manifest written by code with another ``MANIFEST_VERSION``.
+
+    Not damage: every shard staged before an upgrade reads this way, so
+    `find_shard` returns it as a reason for `find_shards`' one counted line
+    rather than warning once per shard as it does for an unreadable manifest.
+    """
+
+    def __init__(self, found: object) -> None:
+        super().__init__(f"manifest version {found!r}, this code writes {MANIFEST_VERSION}")
 
 
 @dataclass
@@ -71,6 +83,7 @@ class Manifest:
     n_deletions: int
     n_failed: int
     n_book_records: int
+    n_unrecognized: int
     rows: dict[str, int]
     xml_size: int
     xml_mtime_ns: int
@@ -82,7 +95,13 @@ class Manifest:
 
     @property
     def counts(self) -> FileCounts:
-        return FileCounts(self.n_articles, self.n_deletions, self.n_failed, self.n_book_records)
+        return FileCounts(
+            self.n_articles,
+            self.n_deletions,
+            self.n_failed,
+            self.n_book_records,
+            self.n_unrecognized,
+        )
 
     def write(self, path: Path) -> None:
         path.write_text(json.dumps(asdict(self), indent=2) + "\n")
@@ -91,7 +110,7 @@ class Manifest:
     def read(cls, path: Path) -> Manifest:
         data = json.loads(path.read_text())
         if data.get("manifest_version") != MANIFEST_VERSION:
-            raise ValueError(f"manifest version {data.get('manifest_version')!r}")
+            raise ManifestVersionMismatch(data.get("manifest_version"))
         return cls(**data)
 
 
@@ -186,6 +205,7 @@ def stage_file(
         n_deletions=len(parsed.deleted_pmids),
         n_failed=parsed.n_failed,
         n_book_records=parsed.n_book_records,
+        n_unrecognized=parsed.n_unrecognized,
         rows={table: batch.num_rows for table, batch in batches.items()},
         xml_size=stat.st_size,
         xml_mtime_ns=stat.st_mtime_ns,
@@ -214,6 +234,8 @@ def find_shard(stage_dir: str | Path, xml_path: str | Path) -> Shard | str:
         return "not staged"
     try:
         manifest = Manifest.read(path / MANIFEST)
+    except ManifestVersionMismatch as exc:
+        return f"staged by other pubmed2db code ({exc})"
     except (OSError, ValueError, TypeError) as exc:
         logger.warning("%s: unreadable manifest (%s); will re-stage", path, exc)
         return "unreadable manifest"
@@ -445,12 +467,14 @@ def stage_files(
             staged += 1
             logger.info(
                 "staged %s: %d articles, %d deletions, %d failed to parse, "
-                "%d book record(s) skipped (worker peak %.1f GiB)",
+                "%d book record(s) skipped, %d unrecognized element(s) skipped "
+                "(worker peak %.1f GiB)",
                 name,
                 manifest.n_articles,
                 manifest.n_deletions,
                 manifest.n_failed,
                 manifest.n_book_records,
+                manifest.n_unrecognized,
                 manifest.peak_rss_gib,
             )
         remaining = total - done
