@@ -102,10 +102,63 @@ def test_named_sections_exist():
     assert checked > 5
 
 
-#: A release step named by number alone: in ``docs/Releases.md`` itself,
-#: ``step 3`` outside the text of a link; elsewhere, ``docs/Releases.md, step 6``.
-_BARE_STEP_IN_RELEASES = re.compile(r"(?<!\[)\bstep \d\b(?!\]\(#\d-)")
-_BARE_STEP_ELSEWHERE = re.compile(r"Releases\.md`?\)?\s*(?:,|->|→)?\s*steps? \d")
+#: Release steps named by number, in any case and however many digits:
+#: ``step 3``, ``Step 10``, ``steps 3–4``, ``steps 3, 4 and 6``.
+_STEP_MENTION = re.compile(r"\bsteps?\s+\d+(?:\s*(?:[–,-]|and|or|to)\s*\d+)*", re.I)
+#: A Markdown link to ``docs/Releases.md`` from another file, with its text.
+_RELEASES_LINK = re.compile(r"\[([^\]]*)\]\(([^)\s]*Releases\.md[^)\s]*)\)")
+#: A step number in prose that names the release process: ``docs/Releases.md,
+#: step 6``, ``Releases.md → step 6``, ``release step 6``, ``the release
+#: process's step 6``.
+_RELEASE_STEP_IN_PROSE = re.compile(
+    r"(?:Releases\.md`?\)?\s*(?:,|->|→)?|\brelease(?:\s+process(?:'s|,)?)?)\s*steps?\s+\d",
+    re.I,
+)
+
+
+def _is_step_link(text: str, target: str) -> bool:
+    """``[step 3](#3-…)``: the link names one step and its anchor is that step's."""
+    match = re.fullmatch(r"step\s+(\d+)", text, re.I)
+    return bool(match) and f"#{match.group(1)}-" in target
+
+
+def _bare_steps_in_releases(text: str) -> list[str]:
+    """In ``docs/Releases.md``, every step number must be the whole text of a
+    link to that step's heading."""
+    bare = []
+    for match in _STEP_MENTION.finditer(text):
+        link = re.match(r"\]\(([^)\s]*)\)", text[match.end() :])
+        inside = text[match.start() - 1 : match.start()] == "["
+        if not (inside and link and _is_step_link(match.group(0), link.group(1))):
+            bare.append(match.group(0))
+    return bare
+
+
+def _bare_steps_elsewhere(text: str) -> list[str]:
+    """Outside it, a link to ``docs/Releases.md`` whose text names a step must
+    point at that step, and prose must not name the process's steps by number."""
+    bare = [
+        match.group(0)
+        for match in _RELEASES_LINK.finditer(text)
+        if _STEP_MENTION.search(match.group(1)) and not _is_step_link(*match.groups())
+    ]
+    return bare + [match.group(0) for match in _RELEASE_STEP_IN_PROSE.finditer(text)]
+
+
+def test_bare_step_patterns_catch_the_spellings_that_slipped_through():
+    """The forms a review found unchecked: a capital, a second number, two
+    digits, a link to the doc with a step in its text, and prose naming the
+    process."""
+    assert _bare_steps_in_releases("See Step 3.") == ["Step 3"]
+    assert _bare_steps_in_releases("steps 3–4 and step 10") == ["steps 3–4", "step 10"]
+    assert _bare_steps_in_releases("[step 3](#4-archive)") == ["step 3"]
+    assert _bare_steps_in_releases("[steps 3–4](#3-build)") == ["steps 3–4"]
+    assert _bare_steps_in_releases("[step 3](#3-build) and [Step 12](#12-x)") == []
+    assert _bare_steps_elsewhere("[release step 6](docs/Releases.md)") != []
+    assert _bare_steps_elsewhere("the release process's step 6") != []
+    assert _bare_steps_elsewhere("`docs/Releases.md`, Step 6") != []
+    assert _bare_steps_elsewhere("[step 6](docs/Releases.md#6-tag-the-version)") == []
+    assert _bare_steps_elsewhere('docs/Releases.md, "6. Tag the version"') == []
 
 
 def test_release_steps_are_named_in_a_form_that_is_checked():
@@ -117,29 +170,20 @@ def test_release_steps_are_named_in_a_form_that_is_checked():
     (``docs/Releases.md, "6. Tag the version"``) carries the number in what
     the tests above resolve, and a renumbering breaks it loudly."""
     releases = REPO_ROOT / "docs/Releases.md"
-    bare = [
-        f"docs/Releases.md: {match.group(0)!r}"
-        for match in _BARE_STEP_IN_RELEASES.finditer(releases.read_text())
-    ]
+    bare = [f"docs/Releases.md: {step!r}" for step in _bare_steps_in_releases(releases.read_text())]
     sources = _files("*.md", "**/*.md", "src/**/*.py", "tests/*.py", "slurm/*", "scripts/*")
     bare += [
-        f"{source.relative_to(REPO_ROOT)}: {match.group(0)!r}"
+        f"{source.relative_to(REPO_ROOT)}: {step!r}"
         for source in sources
-        if source not in (releases, Path(__file__).resolve())  # this file quotes the form
-        for match in _BARE_STEP_ELSEWHERE.finditer(re.sub(r"\s+", " ", source.read_text()))
-    ]
-    # A link's text and anchor must agree, or "step 3" could point at step 4.
-    bare += [
-        f"docs/Releases.md: {match.group(0)!r}"
-        for match in re.finditer(r"\[step (\d)\]\(#(\d)-", releases.read_text())
-        if match.group(1) != match.group(2)
+        if source not in (releases, Path(__file__).resolve())  # this file quotes the forms
+        for step in _bare_steps_elsewhere(re.sub(r"\s+", " ", source.read_text()))
     ]
     assert not bare, "\n".join(bare)
-    # The headings this relies on: a step that stops being one fails here.
-    assert [h for h in headings(releases) if re.match(r"\d\. ", h)][:2] == [
-        "1. Plan",
-        "2. Cut the release branch",
-    ]
+    # The headings this relies on: every step is one, numbered 1, 2, … n with
+    # no gap or repeat, so a step that stops being one fails here.
+    numbered = [h for h in headings(releases) if re.match(r"\d+\. ", h)]
+    assert [int(h.split(".")[0]) for h in numbered] == list(range(1, len(numbered) + 1))
+    assert numbered[:2] == ["1. Plan", "2. Cut the release branch"]
 
 
 def test_docs_named_in_code_exist():
