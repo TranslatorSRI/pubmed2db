@@ -243,6 +243,16 @@ def _connect(ctx: click.Context, *, read_only: bool = False):
         )
     except IncompatibleDatabase as exc:
         raise click.ClickException(f"{ctx.obj['db']}: {exc}") from exc
+    except duckdb.IOException as exc:
+        # Most often the lock a running load, update or export holds; DuckDB's
+        # message names the holder's PID. stage and validate catch this and
+        # carry on without the database.
+        hint = (
+            "\nanother process has it open; wait for it to finish."
+            if "lock" in str(exc).lower()
+            else ""
+        )
+        raise click.ClickException(f"{ctx.obj['db']}: {exc}{hint}") from exc
     memory_limit, threads, temp_directory, checkpoint_threshold = con.execute(
         "SELECT current_setting('memory_limit'), current_setting('threads'), "
         "current_setting('temp_directory'), current_setting('checkpoint_threshold')"

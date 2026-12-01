@@ -200,6 +200,42 @@ def test_cli_status_initializes_a_database_with_no_tables(tmp_path):
     assert "Load:      0 of 0 downloaded file(s) loaded" in result.output
 
 
+def test_cli_status_names_a_lock_held_by_another_process(tmp_path):
+    """A running `load` holds the database's lock, and `status` is how
+    docs/Releases.md has an operator read the data model, so it says so in one
+    line (DuckDB's own names the holder's PID) rather than a traceback. The
+    lock is per process, so a second one has to hold it."""
+    import subprocess
+    import sys
+
+    from pubmed2db.db import connect
+
+    path = tmp_path / "locked.duckdb"
+    connect(path).close()
+    holder = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import duckdb, sys; con = duckdb.connect(sys.argv[1]); "
+            "print('ready', flush=True); sys.stdin.read()",
+            str(path),
+        ],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert holder.stdout.readline().strip() == "ready"
+        result = CliRunner().invoke(main, ["--db", str(path), "status"])
+    finally:
+        holder.stdin.close()
+        holder.wait(timeout=30)
+    assert result.exit_code == 1, result.output
+    assert isinstance(result.exception, SystemExit), result.exception
+    assert f"PID {holder.pid}" in result.output
+    assert "another process" in result.output
+
+
 def test_cli_status_names_the_data_model(loaded_db):
     from pubmed2db.datamodel import DATA_MODEL_VERSION
 
