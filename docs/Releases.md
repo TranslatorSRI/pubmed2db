@@ -131,13 +131,19 @@ A patch release (`v1.3.1`) fixes the release a database is already on. When `mai
 - While `main` is on a newer data model than the production database, a fix ships from the release the database is on. Running `main`'s code against that database would upgrade it ahead of the release meant to do so.
 - Once a release's build has opened the database, there is no going back: a fix is a patch of that release, or, while its build is still running, a fix PR against its release branch ([step 3](#3-build-on-the-cluster-from-the-release-branch)).
 
-Read the database's version without pubmed2db, since **a pubmed2db command of a newer data model upgrades the database it opens, `status` included**; only `stage` and `validate` open it read-only:
+Read the database's version with `pubmed2db status`, which opens an existing database read-only and names both versions when they differ:
+
+```text
+Data model: 1.0.0; this pubmed2db writes 1.1.0, so its first writing command upgrades the database, and older releases then refuse it
+```
+
+**Any other pubmed2db command of a newer data model upgrades the database it opens**, except `stage` and `validate`, which open it read-only too. `status` from before #95 opened it read-write and upgraded it too: on 2026-11-29, `status` from 1.1.0 code stamped a 1.0.0 database 1.1.0. With a checkout that old, read the version with DuckDB alone, which leaves the file byte for byte as it was:
 
 ```bash
 uv run python -c "import duckdb; print(duckdb.connect('data/pubmed.duckdb', read_only=True).execute(\"SELECT value FROM pubmed2db_metadata WHERE key = 'data_model_version'\").fetchone()[0])"
 ```
 
-This imports DuckDB alone, and leaves the file byte for byte as it was (checked on 2026-11-29, when `status` from 1.1.0 code stamped the same 1.0.0 database 1.1.0). It cannot open a database that a `load`, `update` or other writing command holds: an `IOException` saying it `Could not set lock on file` means one is running, so wait for it to finish rather than reach for `status`. Compare it with `DATA_MODEL_VERSION` in `src/pubmed2db/datamodel.py` on `main`.
+Neither can open a database that a `load`, `update` or other writing command holds: an error saying `Could not set lock on file` means one is running, so wait for it to finish. Without `status`, compare the version with `DATA_MODEL_VERSION` in `src/pubmed2db/datamodel.py` on `main`.
 
 **A patch never changes the data model.** A bump on an older line would give its version a second meaning beside the one `main` is already building. A fix that needs one waits for the next minor release.
 
