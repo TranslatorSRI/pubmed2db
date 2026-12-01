@@ -91,18 +91,18 @@ class ParsedFile:
     deleted_pmids: list[int] = field(default_factory=list)
     n_failed: int = 0
     n_book_records: int = 0
-    #: Top-level records ``parse_file`` does not know, by tag, in a file that
+    #: Top-level elements ``parse_file`` does not know, by tag, in a file that
     #: also held records it does. The DTD allows none, so anything here means
-    #: PubMed has changed its file format. (A file holding such records and no
+    #: PubMed has changed its file format. (A file holding such elements and no
     #: ``<PubmedArticle>``, or known ones nested inside an element that is not
     #: a record, is not returned at all: :func:`parse_file` raises
     #: :class:`UnknownFileFormatError`.)
-    unrecognized_records: dict[str, int] = field(default_factory=dict)
+    unrecognized_elements: dict[str, int] = field(default_factory=dict)
 
     @property
     def n_unrecognized(self) -> int:
-        """Top-level records skipped as unknown: ``source_file.n_unrecognized``."""
-        return sum(self.unrecognized_records.values())
+        """Top-level elements skipped as unknown: ``source_file.n_unrecognized``."""
+        return sum(self.unrecognized_elements.values())
 
 
 class UnknownFileFormatError(ValueError):
@@ -447,7 +447,7 @@ def parse_file(path: str | Path) -> ParsedFile:
     The three record kinds are read in one pass, in document order, so a file
     with a ``<DeleteCitation>`` and no articles, or the reverse, parses the
     same as before. Any other top-level element is skipped, counted in
-    ``unrecognized_records`` and named in a warning, rather than read as one of
+    ``unrecognized_elements`` and named in a warning, rather than read as one of
     the three.
 
     Two shapes raise :class:`UnknownFileFormatError` instead, because the file
@@ -514,7 +514,7 @@ def parse_file(path: str | Path) -> ParsedFile:
             "PubMed's file format may have changed; the file is not loaded, so "
             "it is retried once the parser reads the new format"
         )
-    result.unrecognized_records = dict(unrecognized)
+    result.unrecognized_elements = dict(unrecognized)
 
     if result.n_book_records:
         logger.warning(
@@ -526,7 +526,7 @@ def parse_file(path: str | Path) -> ParsedFile:
         logger.warning("%s: %d article(s) failed to parse and were skipped", path, result.n_failed)
     if unrecognized:
         logger.warning(
-            "%s: skipped %d top-level record(s) of a kind the parser does not know (%s); "
+            "%s: skipped %d top-level element(s) of a kind the parser does not know (%s); "
             "PubMed's file format may have changed",
             path,
             unrecognized.total(),

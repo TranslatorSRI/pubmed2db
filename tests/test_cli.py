@@ -150,6 +150,99 @@ def test_cli_status_reports_unrecognized_elements_on_their_own_line(loaded_db):
     assert "file format may have changed" in result.output
 
 
+def test_cli_status_leaves_an_older_database_as_it_was(tmp_path):
+    """`status` opens a database read-only (#94). Opened to write, a database
+    on an older minor data model is upgraded, one way: the release that wrote
+    it then refuses it, so checking which release a patch belongs to
+    (docs/Releases.md) would have decided it. It reports such a database as
+    it stands, its data model beside the one this code writes, and reads
+    every file as never checked for unknown elements, as a migrated one does."""
+    import hashlib
+
+    import duckdb
+
+    from pubmed2db.datamodel import DATA_MODEL_VERSION
+    from pubmed2db.db import connect
+
+    path = tmp_path / "old.duckdb"
+    connect(path).close()
+    raw = duckdb.connect(str(path))
+    raw.execute(
+        "INSERT INTO source_file (file_name, kind, year_yy, file_number, file_order_key,"
+        " downloaded_at, processed_at, n_articles, n_failed, n_book_records)"
+        " VALUES ('pubmed25n0001.xml.gz', 'baseline', 25, 1, 25000001, now(), now(), 3, 0, 0)"
+    )
+    raw.execute("ALTER TABLE source_file DROP COLUMN n_unrecognized")
+    raw.execute("UPDATE pubmed2db_metadata SET value = '1.0.0' WHERE key = 'data_model_version'")
+    raw.close()
+    before = hashlib.sha256(path.read_bytes()).hexdigest()
+
+    result = CliRunner().invoke(main, ["--db", str(path), "status"])
+    assert result.exit_code == 0, result.output
+    assert f"Data model: 1.0.0; this pubmed2db writes {DATA_MODEL_VERSION}" in result.output
+    assert "1 file(s) loaded before data model 1.1 not checked" in result.output
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["old.duckdb"]  # no WAL either
+
+
+def test_cli_status_initializes_a_database_with_no_tables(tmp_path):
+    """A DuckDB file with no tables yet (one a first run left before
+    `schema.sql` ran, or one made by hand) has nothing to upgrade, so `status`
+    opens it to write and reports an empty pipeline, as it did before it
+    opened databases read-only (#94), not a missing `source_file` table."""
+    import duckdb
+
+    path = tmp_path / "empty.duckdb"
+    duckdb.connect(str(path)).close()
+
+    result = CliRunner().invoke(main, ["--db", str(path), "status"])
+    assert result.exit_code == 0, result.output
+    assert "Load:      0 of 0 downloaded file(s) loaded" in result.output
+
+
+def test_cli_status_names_a_lock_held_by_another_process(tmp_path):
+    """A running `load` holds the database's lock, and `status` is how
+    docs/Releases.md has an operator read the data model, so it says so in one
+    line (DuckDB's own names the holder's PID) rather than a traceback. The
+    lock is per process, so a second one has to hold it."""
+    import subprocess
+    import sys
+
+    from pubmed2db.db import connect
+
+    path = tmp_path / "locked.duckdb"
+    connect(path).close()
+    holder = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import duckdb, sys; con = duckdb.connect(sys.argv[1]); "
+            "print('ready', flush=True); sys.stdin.read()",
+            str(path),
+        ],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert holder.stdout.readline().strip() == "ready"
+        result = CliRunner().invoke(main, ["--db", str(path), "status"])
+    finally:
+        holder.stdin.close()
+        holder.wait(timeout=30)
+    assert result.exit_code == 1, result.output
+    assert isinstance(result.exception, SystemExit), result.exception
+    assert f"PID {holder.pid}" in result.output
+    assert "another process" in result.output
+
+
+def test_cli_status_names_the_data_model(loaded_db):
+    from pubmed2db.datamodel import DATA_MODEL_VERSION
+
+    result = CliRunner().invoke(main, ["--db", str(loaded_db), "status"])
+    assert f"Data model: {DATA_MODEL_VERSION}\n" in result.output
+
+
 def test_cli_status_flags_a_second_baseline_year(loaded_db):
     """A new baseline year stores every PMID twice; `status` should say so."""
     from pubmed2db.db import connect, register_source_file
