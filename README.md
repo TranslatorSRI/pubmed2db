@@ -611,7 +611,8 @@ Do this for a new baseline year, or after a major data-model bump.
   the citing article. We parse the article IDs ourselves, and the MeSH headings
   too, since upstream's model of them rewrites IDs between releases; the
   reference bug is moot here because we deliberately do not store the citation
-  graph (one article carries ~444 references, and nothing consumes them).
+  graph (it would be the largest table in the database:
+  [`docs/UnstoredElements.md`](./docs/UnstoredElements.md)).
   We also parse `J_Entrez.txt` ourselves. Upstream's
   `catalog.process_journal_overview()` raised on the real file until
   [pubmed-downloader#16](https://github.com/cthoyt/pubmed-downloader/pull/16)

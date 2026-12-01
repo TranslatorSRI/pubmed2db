@@ -231,11 +231,12 @@ def _mesh_headings(element: etree._Element) -> list[MeshHeading]:
 def _cited_pmids(element: etree._Element) -> list[int]:
     """Cited PMIDs from ``<ReferenceList>``, deduplicated, in document order.
 
-    **Parked: nothing calls this.** The citation graph was dropped — one real
-    article carries ~444 references, so storing it corpus-wide would have made
-    ``reference_citation`` the largest table in the database, for data no
-    consumer wanted. Calling this per article would also cost an XPath search
-    across all ~40M records for a result we discard.
+    **Parked: nothing calls this.** The citation graph was dropped on size:
+    30% of records carry a ``<ReferenceList>``, averaging 37 references, so
+    ``reference_citation`` would be about 440M rows, more than any table in
+    the database (docs/UnstoredElements.md, "References"; #71). Calling this
+    per article would also cost an XPath search across all ~40M records for a
+    result we discard.
 
     Kept because it is the working half of a known upstream bug we still intend
     to investigate (see FUTURE.md): ``Article.cites_pubmed_ids`` looks for
@@ -245,8 +246,9 @@ def _cited_pmids(element: etree._Element) -> list[int]:
     it in either position.
 
     To re-enable: re-add the ``reference_citation`` table to ``schema.sql`` and
-    to ``load._VERSIONED_TABLES`` (which `export` derives from), call this
-    from :func:`parse_file`, and insert the rows in ``load._article_rows``.
+    to ``load._VERSIONED_TABLES`` (which also types the staged shards, so
+    bump ``stage.MANIFEST_VERSION``), call this from :func:`parse_file`, and
+    insert the rows in ``load._article_rows``.
     """
     seen: dict[int, None] = {}
     for article_id in element.findall(".//ReferenceList/Reference//ArticleIdList/ArticleId"):
