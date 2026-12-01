@@ -126,7 +126,7 @@ Move anything still open on it to the next version's milestone or to one of the 
 
 A patch release (`v1.3.1`) fixes the release a database is already on. When `main` holds nothing since the last version tag that the fix should not ship with, it is an ordinary release with a Z version, following the steps above. Because feature PRs merge as they are reviewed, `main` usually does hold more, and the patch is cut from the last release instead.
 
-**Which release a patch belongs to is set by the database, not by `main`.** A minor version of the data model adds columns, and the first command of newer code to open a database adds them and stamps it, after which older code refuses that database ([README, "`load --force` or a fresh database?"](../README.md#load---force-or-a-fresh-database)). So:
+**Which release a patch belongs to is set by the database, not by `main`.** A minor version of the data model adds columns, and the first command of newer code to write to a database adds them and stamps it, after which older code refuses that database ([README, "`load --force` or a fresh database?"](../README.md#load---force-or-a-fresh-database)). So:
 
 - While `main` is on a newer data model than the production database, a fix ships from the release the database is on. Running `main`'s code against that database would upgrade it ahead of the release meant to do so.
 - Once a release's build has opened the database, there is no going back: a fix is a patch of that release, or, while its build is still running, a fix PR against its release branch ([step 3](#3-build-on-the-cluster-from-the-release-branch)).
