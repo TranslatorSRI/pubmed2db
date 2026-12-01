@@ -101,12 +101,32 @@ def export_readiness(con: duckdb.DuckDBPyConnection) -> tuple[str | None, list[s
     return None, warnings
 
 
+def _registry(con: duckdb.DuckDBPyConnection) -> str:
+    """``source_file`` as this code reads it, for a database opened read-only.
+
+    `status` opens a database read-only (#94), so one on an older minor data
+    model keeps the shape it was written in: a 1.0 database has no
+    ``n_unrecognized``. Supplying the column as NULL reads it exactly as a
+    migrated database does, where every file loaded before 1.1 has NULL there.
+    A later minor version that adds a column these queries read needs the
+    same here.
+    """
+    (has_column,) = con.execute(
+        "SELECT count(*) FROM duckdb_columns() "
+        "WHERE table_name = 'source_file' AND column_name = 'n_unrecognized'"
+    ).fetchone()
+    if has_column:
+        return "source_file"
+    return "(SELECT *, CAST(NULL AS INTEGER) AS n_unrecognized FROM source_file)"
+
+
 def summarize(con: duckdb.DuckDBPyConnection) -> dict:
     """Collect a read-only snapshot of pipeline state for the ``status`` command.
 
     Download and load figures are derived from the ``source_file`` registry; the
     journal refresh time comes from ``pipeline_run`` (it has no other timestamp).
     """
+    registry = _registry(con)
     (
         known,
         downloaded,
@@ -120,7 +140,7 @@ def summarize(con: duckdb.DuckDBPyConnection) -> dict:
         unrecognized_uncounted,
         baseline_years,
     ) = con.execute(
-        """
+        f"""
         SELECT
             count(*),
             count(*) FILTER (WHERE downloaded_at IS NOT NULL),
@@ -145,7 +165,7 @@ def summarize(con: duckdb.DuckDBPyConnection) -> dict:
             list_sort(list(DISTINCT year_yy) FILTER (
                 WHERE kind = 'baseline' AND downloaded_at IS NOT NULL
             ))
-        FROM source_file
+        FROM {registry} AS source_file
         """
     ).fetchone()
     pending_files = pending_file_count(con)
@@ -217,6 +237,7 @@ def corpus_provenance(con: duckdb.DuckDBPyConnection) -> dict:
     cannot disagree with what was actually loaded. `status` prints it and
     `export` writes it into ``metadata.json`` beside the shards.
     """
+    registry = _registry(con)
     (
         first,
         last,
@@ -230,7 +251,7 @@ def corpus_provenance(con: duckdb.DuckDBPyConnection) -> dict:
         unrecognized,
         unrecognized_uncounted,
     ) = con.execute(
-        """
+        f"""
         SELECT
             arg_min(file_name, file_order_key),
             arg_max(file_name, file_order_key),
@@ -243,7 +264,7 @@ def corpus_provenance(con: duckdb.DuckDBPyConnection) -> dict:
             sum(n_book_records),
             sum(n_unrecognized),
             count(*) FILTER (WHERE n_unrecognized IS NULL)
-        FROM source_file
+        FROM {registry} AS source_file
         WHERE processed_at IS NOT NULL
         """
     ).fetchone()

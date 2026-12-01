@@ -64,7 +64,7 @@ explains its part; this table is only a map.
     description no longer covers, which is a change of meaning), and neither
     does a fix that changes values without changing how to read them. That
     goes in the code's release notes, with whether it needs a reload
-    (`docs/Releases.md`, step 7). Nothing in a database records which code
+    (`docs/Releases.md`, "6. Tag the version"). Nothing in a database records which code
     loaded which rows: `last_loaded_by` is one key, overwritten by every load.
   - **A version is settled when its first release is tagged**, not when
     `DATA_MODEL_VERSION` changes: until then it can change without a bump, but
