@@ -90,9 +90,10 @@ The dependency is pinned `<0.2` because we call private APIs (`_extract_article`
   citing article — silently wrong rows in `article_id`, proportional to reference
   count. We use the direct `PubmedData/ArticleIdList/ArticleId` path (and drop the
   redundant `pubmed` self-ID). `test_article_ids_exclude_reference_ids` pins it.
-- **The citation graph is not stored — decided, not deferred.** `reference_citation`
-  was removed: one real article carries ~444 references, so at corpus scale it
-  would have been the largest table in the database, and no consumer wants it.
+- **The citation graph is not stored — decided, not deferred** (#71).
+  `reference_citation` was removed on size: measured since, it would be about
+  440M rows, more than any table in the database (`docs/UnstoredElements.md`,
+  "References"). Citation analysis joins an external graph by PMID instead (#102).
   `parse._cited_pmids` is parked (uncalled) with re-enabling instructions in its
   docstring, and `test_no_reference_citation_table` keeps it from creeping back.
 
@@ -119,6 +120,9 @@ Still open:
   sample shows the current layout puts it under `<PubmedData>`; verify it was never
   under `<MedlineCitation>` in older baselines. If both placements occur
   historically, upstream's selector isn't simply wrong and the report changes shape.
+  In the 2026 baseline all 218,092 lists in 24 files spread across it sit under
+  `<PubmedData>` (`docs/UnstoredElements.md`, "References"), so every era of
+  record is covered as PubMed serves it now; earlier years' files are still unread.
 - [ ] **Audit upstream's other `.//` selectors for the same over-reach.** Partly
   done — auditing found `cites_pubmed_ids` as the second instance. Still unchecked:
   `pubmed_data.findall(".//History/PubMedPubDate")` (looks safe only because
