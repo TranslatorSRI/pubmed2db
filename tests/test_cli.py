@@ -185,6 +185,21 @@ def test_cli_status_leaves_an_older_database_as_it_was(tmp_path):
     assert sorted(p.name for p in tmp_path.iterdir()) == ["old.duckdb"]  # no WAL either
 
 
+def test_cli_status_initializes_a_database_with_no_tables(tmp_path):
+    """A DuckDB file with no tables yet (one a first run left before
+    `schema.sql` ran, or one made by hand) has nothing to upgrade, so `status`
+    opens it to write and reports an empty pipeline, as it did before it
+    opened databases read-only (#94), not a missing `source_file` table."""
+    import duckdb
+
+    path = tmp_path / "empty.duckdb"
+    duckdb.connect(str(path)).close()
+
+    result = CliRunner().invoke(main, ["--db", str(path), "status"])
+    assert result.exit_code == 0, result.output
+    assert "Load:      0 of 0 downloaded file(s) loaded" in result.output
+
+
 def test_cli_status_names_the_data_model(loaded_db):
     from pubmed2db.datamodel import DATA_MODEL_VERSION
 

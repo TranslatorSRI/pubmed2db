@@ -654,8 +654,14 @@ def status(ctx: click.Context) -> None:
     # runs schema.sql, which upgrades a database on an older minor data model,
     # one way: the release that wrote it then refuses it. A database that is
     # not there yet is still created, as before: it has nothing to upgrade.
-    read_only = Path(ctx.obj["db"]).is_file()
-    with closing(_connect(ctx, read_only=read_only)) as con:
+    # Nor does one with no tables (check_compatible accepts that, and a first
+    # run can leave one), so it is reopened to write and gets its schema,
+    # rather than failing below on a missing source_file.
+    con = _connect(ctx, read_only=Path(ctx.obj["db"]).is_file())
+    if stored_version(con) is None:
+        con.close()
+        con = _connect(ctx)
+    with closing(con):
         stored = stored_version(con)
         s = summarize(con)
         pct = (
