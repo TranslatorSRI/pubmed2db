@@ -445,8 +445,8 @@ def test_unrecognized_top_level_records_are_counted_and_logged(tmp_path, caplog)
         parsed = parse_file(dst)
     assert parsed.deleted_pmids == [1002, 1003]
     assert parsed.n_book_records == 1
-    assert parsed.unrecognized_records == {"Mystery": 3, "Other": 1}
-    assert "skipped 4 top-level record(s)" in caplog.text
+    assert parsed.unrecognized_elements == {"Mystery": 3, "Other": 1}
+    assert "skipped 4 top-level element(s)" in caplog.text
     assert "Mystery ×3, Other ×1" in caplog.text
 
 
@@ -523,10 +523,10 @@ def test_a_record_tag_without_a_branch_fails_loudly(tmp_path, monkeypatch):
         parse.parse_file(dst)
 
 
-def test_a_known_file_has_no_unrecognized_records(write_pubmed_gz, caplog):
+def test_a_known_file_has_no_unrecognized_elements(write_pubmed_gz, caplog):
     from pubmed2db.parse import parse_file
 
     for stem in ("pubmed25n0001", "pubmed25n0002"):
         parsed = parse_file(write_pubmed_gz(stem))
-        assert parsed.unrecognized_records == {}
+        assert parsed.unrecognized_elements == {}
     assert "does not know" not in caplog.text

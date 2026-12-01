@@ -259,7 +259,7 @@ def test_registry_records_the_skip_counts(con, write_pubmed_gz, tmp_path):
     assert summarize(con)["skipped_records"] == 1
 
 
-def test_registry_records_unrecognized_records(con, write_pubmed_gz, tmp_path):
+def test_registry_records_unrecognized_elements(con, write_pubmed_gz, tmp_path):
     """Unknown top-level elements beside records the parser reads are counted
     in the registry and in both rollups, apart from the routine skips. (A file whose
     records the parser cannot reach is not loaded at all, so it has no count:
