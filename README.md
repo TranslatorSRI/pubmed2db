@@ -456,8 +456,10 @@ Two ways to apply one, and they are not interchangeable:
 > dropped columns (see
 > [the data model changelog](./docs/data-model/Changelog.md)),
 > which no migration can do in place. The same holds for a database from another
-> major version. An older *minor* version is upgraded on open, since it only
-> lacks columns. The upgrade is one-way: the older code then refuses the file,
+> major version. An older *minor* version is upgraded by the first command
+> that writes to it, since it only lacks columns; `status`, `stage` and
+> `validate` open it read-only and leave it as it is. The upgrade is one-way:
+> the older code then refuses the file,
 > because its inserts would misalign against the new column, so copy the
 > database first if you might need to go back to an earlier release.
 

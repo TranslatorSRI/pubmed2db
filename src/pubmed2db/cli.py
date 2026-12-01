@@ -243,6 +243,16 @@ def _connect(ctx: click.Context, *, read_only: bool = False):
         )
     except IncompatibleDatabase as exc:
         raise click.ClickException(f"{ctx.obj['db']}: {exc}") from exc
+    except duckdb.IOException as exc:
+        # Most often the lock a running load, update or export holds; DuckDB's
+        # message names the holder's PID. stage and validate catch this and
+        # carry on without the database.
+        hint = (
+            "\nanother process has it open; wait for it to finish."
+            if "lock" in str(exc).lower()
+            else ""
+        )
+        raise click.ClickException(f"{ctx.obj['db']}: {exc}{hint}") from exc
     memory_limit, threads, temp_directory, checkpoint_threshold = con.execute(
         "SELECT current_setting('memory_limit'), current_setting('threads'), "
         "current_setting('temp_directory'), current_setting('checkpoint_threshold')"
@@ -647,9 +657,22 @@ def _fmt_ts(ts: object) -> str:
 @click.pass_context
 def status(ctx: click.Context) -> None:
     """Report what's been downloaded, loaded, and is ready to export."""
+    from .datamodel import DATA_MODEL_VERSION, stored_version
     from .status import corpus_provenance, export_readiness, summarize
 
-    with closing(_connect(ctx)) as con:
+    # Read-only, so checking a database never changes it (#94). A writing open
+    # runs schema.sql, which upgrades a database on an older minor data model,
+    # one way: the release that wrote it then refuses it. A database that is
+    # not there yet is still created, as before: it has nothing to upgrade.
+    # Nor does one with no tables (check_compatible accepts that, and a first
+    # run can leave one), so it is reopened to write and gets its schema,
+    # rather than failing below on a missing source_file.
+    con = _connect(ctx, read_only=Path(ctx.obj["db"]).is_file())
+    if stored_version(con) is None:
+        con.close()
+        con = _connect(ctx)
+    with closing(con):
+        stored = stored_version(con)
         s = summarize(con)
         pct = (
             f"{100 * s['loaded_files'] / s['downloaded_files']:.1f}%"
@@ -658,6 +681,14 @@ def status(ctx: click.Context) -> None:
         )
 
         click.echo(f"Database:  {ctx.obj['db']}")
+        if stored == DATA_MODEL_VERSION:
+            click.echo(f"Data model: {stored}")
+        else:
+            click.echo(
+                f"Data model: {stored}; this pubmed2db writes {DATA_MODEL_VERSION}, so its "
+                "first writing command upgrades the database, and older releases then "
+                "refuse it"
+            )
         click.echo(
             f"Download:  {s['downloaded_files']} of {s['known_files']} known file(s) "
             f"downloaded ({s['baseline_files']} baseline, {s['update_files']} update)"
