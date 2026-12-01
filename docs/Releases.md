@@ -4,9 +4,9 @@ Every release pairs a **code version** (`v1.1.0`) with the **data build** it
 produced (`2026sep26`). Feature PRs merge into `main` as each is reviewed, so
 `main` collects what the next release will carry. The release branch is cut
 from `main` and is where the code and the build meet: the cluster runs from it,
-the bugs that run turns up are fixed in PRs against it, and the data-build tag
-is cut from it. The version tag is cut from `main` once the release PR has
-merged.
+the bugs that run turns up are fixed in PRs against it, and both the data-build
+tag and the version tag are cut from it. The release PR then merges it into
+`main`.
 
 ## Names
 
@@ -62,7 +62,7 @@ Run it as [`slurm/README.md`](../slurm/README.md) describes.
 
 Fix what the run turns up:
 
-- Put the fixes in a PR against the release branch (#58 for v1.1), so they are reviewed and described like any other change, and merge it into the release branch. A fix committed straight to the release branch instead, as v1.2's memory work was, has no title of its own in the generated release notes ([step 6](#6-tag-the-version-on-main-and-publish-it)), so the release PR's title must say what it does.
+- Put the fixes in a PR against the release branch (#58 for v1.1), so they are reviewed and described like any other change, and merge it into the release branch. A fix committed straight to the release branch instead, as v1.2's memory work was, has no title of its own in the generated release notes ([step 6](#6-tag-the-version-on-the-release-branch-and-publish-it)), so the release PR's title must say what it does.
 - The features are already on `main` by now, so a bug in one is fixed the same way, in a PR against the release branch rather than a follow-up to the feature's PR. The fix reaches `main` when the release PR merges.
 - GitHub links a closing keyword only while the PR's base is the default branch, so one in a PR against the release branch does nothing. An issue the run answers gets `Closes #N` in the **release** PR, which is against `main`.
 - Leave `main` out of the release branch while the build runs: a feature that merges after the cut belongs to the next release, and the build should be of the code that was cut.
@@ -99,20 +99,22 @@ git describe --match '20*'   # the data build:    2026sep26
 - Record the run's measurements in the repo, not only in the description: `slurm/README.md`'s run tables take the timings and peaks, and each issue the run answered gets its numbers in a comment. The description links to them. It is read at review and at changelog time and never again, so it cannot be the only copy.
 - Merge it with a merge commit.
 
-### 6. Tag the version on `main` and publish it
+### 6. Tag the version on the release branch and publish it
 
-Pull `main` and tag the release PR's merge commit, by its id rather than `HEAD` in case something else has merged since:
+Tag the release PR's last commit, the head of the release branch, by its id: the branch is deleted when the PR merges, and the PR keeps the id:
 
 ```bash
-git switch main && git pull
-git tag -s v1.1.0 "$(gh pr view 55 --json mergeCommit -q .mergeCommit.oid)" -m "pubmed2db v1.1.0"
+git fetch origin
+git tag -s v1.1.0 "$(gh pr view 55 --json headRefOid -q .headRefOid)" -m "pubmed2db v1.1.0"
 git push origin v1.1.0
 gh release create v1.1.0 --title "pubmed2db v1.1.0" --generate-notes --notes-start-tag v1.0
 ```
 
-Tag `main`, not the release branch's last commit. If `main` moved on while the release was being built and was never merged into the release branch, the merge commit is the only commit holding exactly what shipped; the branch's last commit lacks `main`'s changes. Tagging `main` also puts the tag on its first-parent history, where `git describe` finds it.
+Tag the release branch, not the release PR's merge commit on `main`. Features keep merging into `main` while the build runs and stay out of the release branch ([step 3](#3-build-on-the-cluster-from-the-release-branch)), so the merge commit holds them too. A tag there would name code the build never ran, possibly at a data model version its data build does not have; it would list those features in the generated notes; and it would hand them to any patch branch re-created from the tag ([Patch releases](#patch-releases)), which could then upgrade the production database. The release branch's head is the code that was cut, the fixes the run needed and the records of the run ([step 5](#5-wrap-up-the-release-pr)). The merge still brings the tag into `main`'s history: a plain `git describe --match 'v*'` on `main` finds it through the merge's second parent, though `--first-parent` does not. `v1.3.0` and earlier sit on `main`'s merge commit, as the flow they were built under had it.
 
-`--generate-notes` lists the merged PRs by title, which is why PR titles are written as changelog lines.
+Check that no code changed after the data build: `git diff --stat 2026sep24 v1.1.0 -- src slurm uv.lock` should print nothing. If it lists anything, the release carries code its data build did not run; say so above the generated list, naming the PRs.
+
+`--generate-notes` lists the merged PRs by title, which is why PR titles are written as changelog lines. Check the list before publishing: it should name the feature PRs merged before the cut, the fix PRs merged into the release branch and the release PR, and nothing merged into `main` after the cut. Remove what does not belong and add what is missing.
 
 Value fixes are not in the data model changelog, so these notes are the only place consumers find them ([`docs/data-model/README.md`](./data-model/README.md#versioning-and-stability) sends them here). Above the generated list, name every PR that changes output values, say for each whether an existing database needs a reload, and say whether this release's data build has it: a build on a fresh database does, one that continued an older database does only if it reloaded the files.
 
@@ -135,7 +137,7 @@ Read the database's version without pubmed2db, since **a pubmed2db command of a 
 uv run python -c "import duckdb; print(duckdb.connect('data/pubmed.duckdb', read_only=True).execute(\"SELECT value FROM pubmed2db_metadata WHERE key = 'data_model_version'\").fetchone()[0])"
 ```
 
-This imports DuckDB alone, and leaves the file byte for byte as it was (checked on 2026-11-29, when `status` from 1.1.0 code stamped the same 1.0.0 database 1.1.0). Compare it with `DATA_MODEL_VERSION` in `src/pubmed2db/datamodel.py` on `main`.
+This imports DuckDB alone, and leaves the file byte for byte as it was (checked on 2026-11-29, when `status` from 1.1.0 code stamped the same 1.0.0 database 1.1.0). It cannot open a database that a `load`, `update` or other writing command holds: an `IOException` saying it `Could not set lock on file` means one is running, so wait for it to finish rather than reach for `status`. Compare it with `DATA_MODEL_VERSION` in `src/pubmed2db/datamodel.py` on `main`.
 
 **A patch never changes the data model.** A bump on an older line would give its version a second meaning beside the one `main` is already building. A fix that needs one waits for the next minor release.
 
@@ -147,8 +149,8 @@ To cut `v1.3.1` while `main` is ahead:
 - Re-create the release branch `pubmed2db-v1.3` from the line's latest version tag (`git switch -c pubmed2db-v1.3 v1.3.0`); it was deleted when its release PR merged. Set `version` to `1.3.1` and run `uv lock`.
 - Make each fix a PR against that branch, reviewed and merged like a feature PR. A bug that `main` shares is fixed here once, and reaches `main` when the branch merges back, below.
 - Build from the branch and archive and tag the data build ([step 3](#3-build-on-the-cluster-from-the-release-branch), [step 4](#4-archive-publish-and-tag-the-data-build)).
-- Tag `v1.3.1` on the branch, at the commit the build ran, not on `main`, which holds the next release's code. Publish the GitHub release from that tag, with notes from `v1.3.0`, and check that the generated list names the fix PRs, since they merged into a branch other than the default.
-- Merge the branch back into `main` with a PR, "pubmed2db v1.3.1", and a merge commit. That carries the fixes forward, puts `v1.3.1` in `main`'s history for `git describe`, and is where any conflict with `main`'s newer code is resolved. It is also where `Closes #N` goes, because the fix PRs' base was not the default branch. If `pyproject.toml`'s `version` conflicts, keep `main`'s.
+- Tag `v1.3.1` on the branch's head, as [step 6](#6-tag-the-version-on-the-release-branch-and-publish-it) tags a release, not on `main`, which holds the next release's code. Publish the GitHub release from that tag, with notes from `v1.3.0`, and check that the generated list names the fix PRs, since they merged into a branch other than the default.
+- Merge the branch back into `main` with a PR, "pubmed2db v1.3.1", and a merge commit. That carries the fixes forward, puts `v1.3.1` in `main`'s history for a plain `git describe`, and is where any conflict with `main`'s newer code is resolved. It is also where `Closes #N` goes, because the fix PRs' base was not the default branch. If `pyproject.toml`'s `version` conflicts, keep `main`'s.
 - Close the milestone.
 
 ## Why merge commits, not squash
@@ -156,6 +158,6 @@ To cut `v1.3.1` while `main` is ahead:
 Squashing replaces a branch's commits with a new one on `main`. That breaks two things this process relies on:
 
 - **Stacked PRs.** A PR stacked on a squashed branch shows its parent's commits again, and has to be rebased before it can merge. That includes a feature stacked on another and a fix PR against the release branch.
-- **Tags.** The data-build tag points at the commit the cluster actually ran. A squash leaves that commit off `main`'s history, and `git describe` and the release's changelog comparison lose track of it.
+- **Tags.** The data-build tag points at the commit the cluster actually ran, and the version tag at the release branch's head. A squash leaves those commits off `main`'s history, and `git describe` and the release's changelog comparison lose track of it.
 
 Merge commits keep every commit that was built, tagged or reviewed on `main`.
