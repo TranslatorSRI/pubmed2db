@@ -73,7 +73,7 @@ Fix what the run turns up:
 Once `validate` has passed, move the export out of `data/json` as a build directory, copy it (and the database, if it is published) to stars, and tag the exact commit the cluster ran, recording that commit in the release PR:
 
 ```bash
-uv run python scripts/archive_build.py                # data/json -> data/builds/2026sep24/, prints the rsync lines
+uv run python scripts/archive_build.py                # data/json -> data/builds/2026sep24/, prints the rsync lines and the tag line
 git tag -a 2026sep24 <sha> -m "pubmed2db used to create 2026sep24"
 git push origin 2026sep24
 ```
@@ -165,11 +165,11 @@ To cut `v1.3.1` while `main` is ahead:
 
 A data build does not need a release. To bring the corpus up to date with NCBI's latest update files, run the pipeline from the latest version tag of the line the production database is on (`git switch --detach v1.3.0`), not from `main`, for the reason [Patch releases](#patch-releases) gives: `main` may be on a newer data model, and its first writing command would upgrade the database ahead of the release meant to do so. `2026dec07` was built this way, from `v1.3.0`.
 
-Archive it and copy it to stars as [step 4](#4-archive-publish-and-tag-the-data-build) does, then check `generated_by` in its `metadata.json`. It is `git describe --always --dirty --match 'v*'` of the checkout that ran the export (`datamodel.code_version`):
+Archive it and copy it to stars as [step 4](#4-archive-publish-and-tag-the-data-build) does. Whether it needs a data-build tag depends on `generated_by` in its `metadata.json`, which is `git describe --always --dirty --match 'v*'` of the checkout that ran the export (`datamodel.code_version`). `archive_build.py` reads it and ends by saying which of these applies:
 
 - **Exactly a version tag** (`v1.3.0`): the export ran from a clean checkout of the commit that tag names. Make no data-build tag. It would be a second name for the same commit, and the version tag already keeps that commit reachable, while `metadata.json` records it with the build itself, wherever the build is copied.
 - **A version tag with a `-N-g<sha>` suffix**: the build ran from a commit after a tag. Tag it as [step 4](#4-archive-publish-and-tag-the-data-build) does, since an abbreviated hash in a file is no guarantee that the commit stays reachable.
-- **Ending in `-dirty`**: the checkout had uncommitted changes, so no commit describes the code that ran. Don't publish it; rebuild from a clean checkout.
+- **Ending in `-dirty`**: the checkout had uncommitted changes, so no commit describes the code that ran. Don't publish it; export again from a clean checkout. `archive_build.py` refuses it unless given `--allow-dirty`.
 
 With no release PR to record it in, add the build to the GitHub release notes of the version it was built from, beside the build that release shipped with: its stars link, `generated_by` and the commit, the cutoff file and date, the record count, and what database it continued. `slurm/README.md`'s run tables take its timings and peaks, as for any run.
 

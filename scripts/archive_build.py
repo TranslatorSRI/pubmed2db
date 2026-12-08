@@ -46,6 +46,11 @@ database: at 76 GB it is published with only some builds, straight from
 ``data/pubmed.duckdb`` (docs/data-model/README.md, "What pubmed2db produces").
 The script prints the ``rsync`` line for the build directory and, when the
 database is there, an optional second one for it.
+
+It also refuses an export whose ``generated_by`` ends in ``-dirty``
+(``--allow-dirty`` to override): no commit describes the code that wrote it.
+Last, it says whether the build needs a data-build tag, from the same
+``generated_by`` (:func:`tag_advice`).
 """
 
 from __future__ import annotations
@@ -53,6 +58,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -61,6 +67,48 @@ from pathlib import Path
 def fail(message: str) -> None:
     print(f"error: {message}", file=sys.stderr)
     sys.exit(1)
+
+
+# `generated_by` is `git describe --always --dirty --match 'v*'` of the checkout
+# that ran the export (`pubmed2db.datamodel.code_version`), or the package's
+# `__version__` (no `v`) when it ran from an installed copy.
+_EXACT_VERSION = re.compile(r"v\d+(\.\d+)*")
+_AFTER_VERSION = re.compile(r"v\d+(\.\d+)*-\d+-g(?P<sha>[0-9a-f]{7,40})")
+_BARE_COMMIT = re.compile(r"[0-9a-f]{7,40}")
+
+
+def tag_advice(build: str, generated_by: str | None) -> list[str]:
+    """What to print about the build's data-build tag.
+
+    docs/Releases.md, "4. Archive, publish and tag the data build", and
+    "Data builds between releases" for when there is none.
+
+    A build whose ``generated_by`` is exactly a version tag ran from the commit
+    that tag names, which the tag keeps reachable, so it gets no tag of its
+    own. Any other commit is tagged, by the hash ``generated_by`` carries. A ``-dirty`` value, archived with ``--allow-dirty``,
+    matches none of the patterns, so it is told to tag what the step logs name.
+    """
+    if generated_by and _EXACT_VERSION.fullmatch(generated_by):
+        return [
+            f"No data-build tag: generated_by is {generated_by}, so that tag already names "
+            'the commit (docs/Releases.md, "Data builds between releases"). Record the '
+            f"build in {generated_by}'s GitHub release notes."
+        ]
+    found = _AFTER_VERSION.fullmatch(generated_by or "") or _BARE_COMMIT.fullmatch(
+        generated_by or ""
+    )
+    if found:
+        sha = found.groupdict().get("sha") or found.group(0)
+        return [
+            f"Tag the commit that wrote it ({generated_by}):",
+            f'  git tag -a {build} {sha} -m "pubmed2db used to create {build}"',
+            f"  git push origin {build}",
+        ]
+    return [
+        f"metadata.json's generated_by ({generated_by or 'missing'}) names no commit: "
+        f"tag {build} on the commit the step logs open with (docs/Releases.md, "
+        '"4. Archive, publish and tag the data build").'
+    ]
 
 
 def latest_report(manifest_dir: Path, export_dir: Path, not_before: float) -> Path | None:
@@ -243,6 +291,12 @@ def main(argv: list[str] | None = None) -> None:
         help="Archive an export that validate has not been run on.",
     )
     parser.add_argument(
+        "--allow-dirty",
+        action="store_true",
+        help="Archive an export whose generated_by ends in -dirty: written by a "
+        "checkout with uncommitted changes, which no commit describes.",
+    )
+    parser.add_argument(
         "--without-source-file",
         action="store_true",
         help="Archive without source_file.csv when the database cannot "
@@ -278,6 +332,16 @@ def main(argv: list[str] | None = None) -> None:
         fail(
             f"{dest} already exists. A re-export of the same build replaces it only "
             "once you have moved or removed that directory yourself."
+        )
+
+    generated_by = metadata.get("generated_by")
+    if generated_by and generated_by.endswith("-dirty") and not args.allow_dirty:
+        fail(
+            f"metadata.json's generated_by is {generated_by}: the export ran from a "
+            "checkout with uncommitted changes, so no commit describes it and it should "
+            "not be published. Commit or discard the changes, export again with "
+            "--overwrite (EXPORT_OVERWRITE=1 ./slurm/submit.sh export validate), and "
+            "archive that instead; or pass --allow-dirty."
         )
 
     report = latest_report(manifest_dir, export_dir, metadata_path.stat().st_mtime)
@@ -381,6 +445,9 @@ def main(argv: list[str] | None = None) -> None:
         # "What pubmed2db produces"), so this is offered, not required.
         print("If this build publishes the database too, before the next download/load changes it:")
         print(f"  rsync {db_path} HOST:/var/babel_outputs/pubmed2db/{build}/pubmed.duckdb")
+    print()
+    for line in tag_advice(build, generated_by):
+        print(line)
 
 
 if __name__ == "__main__":
