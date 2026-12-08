@@ -15,7 +15,7 @@ tag and the version tag are cut from it. The release PR then merges it into
 | Milestone | `pubmed2db v<version>`, due on the planned build date | "pubmed2db v1.1" |
 | Release branch | `pubmed2db-v<version>`; for a patch release, re-created from that line's latest version tag ([Patch releases](#patch-releases)) | `pubmed2db-v1.1` |
 | Release PR | `pubmed2db v<version>`, against `main`; `pubmed2db v<version>: <what it changes>` once the release branch carries changes of its own ([step 3](#3-build-on-the-cluster-from-the-release-branch)) | "pubmed2db v1.1"; "pubmed2db v1.2: hold freed memory so the export finishes on the cluster, and log what explains a refused allocation" |
-| Data-build tag | the UTC date NCBI posted the last file the build loaded, its cutoff ([step 4](#4-archive-publish-and-tag-the-data-build)); unknown until the download, so write `2026sepNN` in anything drafted before the run | `2026sep24` |
+| Data-build tag | the UTC date NCBI posted the last file the build loaded, its cutoff ([step 4](#4-archive-publish-and-tag-the-data-build)); unknown until the download, so write `2026sepNN` in anything drafted before the run. Not made for a build run from a version tag ([Data builds between releases](#data-builds-between-releases)) | `2026sep24` |
 | Version tag and GitHub release | `v<version>.<patch>` / "pubmed2db v<version>.<patch>" | `v1.1.0` |
 
 **Two version numbers, for two audiences.** The code version says how the *code* changed; the data model version says how *consumers* are affected. They move independently: a big code release can leave the data model alone, and a one-line fix can bump it.
@@ -73,10 +73,12 @@ Fix what the run turns up:
 Once `validate` has passed, move the export out of `data/json` as a build directory, copy it (and the database, if it is published) to stars, and tag the exact commit the cluster ran, recording that commit in the release PR:
 
 ```bash
-uv run python scripts/archive_build.py                # data/json -> data/builds/2026sep24/, prints the rsync lines
+uv run python scripts/archive_build.py                # data/json -> data/builds/2026sep24/, prints the rsync lines and the tag line
 git tag -a 2026sep24 <sha> -m "pubmed2db used to create 2026sep24"
 git push origin 2026sep24
 ```
+
+A build run from a version tag that already exists gets no tag of its own; [Data builds between releases](#data-builds-between-releases) says why and where it is recorded instead.
 
 If the database is published, update the data model README's paragraph on which builds have one (["What pubmed2db produces"](data-model/README.md#what-pubmed2db-produces)), which names them and the date it was last true.
 
@@ -158,6 +160,20 @@ To cut `v1.3.1` while `main` is ahead:
 - Tag `v1.3.1` on the branch's head, as [step 6](#6-tag-the-version-on-the-release-branch-and-publish-it) tags a release, not on `main`, which holds the next release's code. Publish the GitHub release from that tag, with notes from `v1.3.0`, and check that the generated list names the fix PRs, since they merged into a branch other than the default.
 - Merge the branch back into `main` with a PR, "pubmed2db v1.3.1", and a merge commit. That carries the fixes forward, puts `v1.3.1` in `main`'s history for a plain `git describe`, and is where any conflict with `main`'s newer code is resolved. It is also where `Closes #N` goes, because the fix PRs' base was not the default branch. If `pyproject.toml`'s `version` conflicts, keep `main`'s.
 - Close the milestone.
+
+## Data builds between releases
+
+A data build does not need a release. To bring the corpus up to date with NCBI's latest update files, run the pipeline from the latest version tag of the line the production database is on (`git switch --detach v1.3.0`), not from `main`, for the reason [Patch releases](#patch-releases) gives: `main` may be on a newer data model, and its first writing command would upgrade the database ahead of the release meant to do so. `2026dec07` was built this way, from `v1.3.0`.
+
+Archive it and copy it to stars as [step 4](#4-archive-publish-and-tag-the-data-build) does. Whether it needs a data-build tag depends on `generated_by` in its `metadata.json`, which is `git describe --always --dirty --match 'v*'` of the checkout that ran the export (`datamodel.code_version`). `archive_build.py` reads it and ends by saying which of these applies:
+
+- **Exactly a version tag** (`v1.3.0`): the export ran from a clean checkout of the commit that tag names. Make no data-build tag. It would be a second name for the same commit, and the version tag already keeps that commit reachable, while `metadata.json` records it with the build itself, wherever the build is copied.
+- **A version tag with a `-N-g<sha>` suffix**: the build ran from a commit after a tag. Tag it as [step 4](#4-archive-publish-and-tag-the-data-build) does, since an abbreviated hash in a file is no guarantee that the commit stays reachable.
+- **Ending in `-dirty`**: the checkout had uncommitted changes, so no commit describes the code that ran. Don't publish it; export again from a clean checkout. `archive_build.py` refuses it unless given `--allow-dirty`.
+
+With no release PR to record it in, add the build to the GitHub release notes of the version it was built from, beside the build that release shipped with: its stars link, `generated_by` and the commit, the cutoff file and date, the record count, and what database it continued. `slurm/README.md`'s run tables take its timings and peaks, as for any run.
+
+One consequence: `git tag -l '20*'` no longer lists every build. The GitHub release notes, read together, are the full list, and the stars directory is the full list of published builds.
 
 ## Why merge commits, not squash
 

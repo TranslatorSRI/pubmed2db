@@ -95,13 +95,21 @@ their export finished, hold less, and their records lack some of the fields
 Where they have `identifiers`, they write PMC IDs as `PMCID:…`, not
 `PMC:PMC…` (changelog, 1.0.0).
 
-**The database is published with only some builds, and no build from data
-model 1.0 on has one yet.** At 76 GB for `2026sep26`, `pubmed.duckdb` is not
-copied to every build's directory. As of 2026-11-27, only `2026sep26` has
-one, and it predates the data model: current pubmed2db refuses to open it,
-and its tables differ from the ones described here in the ways
-[listed in the changelog](https://github.com/TranslatorSRI/pubmed2db/blob/main/docs/data-model/Changelog.md).
-DuckDB itself still opens it. List a build's directory before planning on its
+**The database is published with only some builds.** At 76–83 GB,
+`pubmed.duckdb` is not copied to every build's directory. As of 2026-12-08,
+three builds have one:
+
+- `2026nov25` and `2026dec07` hold data model 1.0.0 databases, each loaded
+  up to its build's cutoff and no further (their `pubmed2db_metadata` table's
+  `last_loaded_at` matches the `database` block of their `metadata.json`).
+  Open them read-only: a writing pubmed2db command from a newer data model
+  upgrades the file, after which 1.0.0 code refuses it.
+- `2026sep26` predates the data model: current pubmed2db refuses to open it,
+  and its tables differ from the ones described here in the ways
+  [listed in the changelog](https://github.com/TranslatorSRI/pubmed2db/blob/main/docs/data-model/Changelog.md).
+  DuckDB itself still opens it.
+
+List a build's directory before planning on its
 database. For a build without one, the NDJSON is all there is; a database of
 your own, built with pubmed2db from PubMed's files, holds whatever PubMed has
 published by the day you build it, not that build's cutoff.

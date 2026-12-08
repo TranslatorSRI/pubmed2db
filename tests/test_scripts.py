@@ -188,6 +188,53 @@ def test_archive_refuses_a_failed_validation(data_dir: Path) -> None:
     assert "--overwrite" in result.stderr and "EXPORT_OVERWRITE=1" in result.stderr
 
 
+def _set_generated_by(data_dir: Path, generated_by: str) -> None:
+    meta = data_dir / "json" / "metadata.json"
+    when = meta.stat().st_mtime  # keep it older than the report
+    _touch_at(
+        meta, when, json.dumps({**json.loads(meta.read_text()), "generated_by": generated_by})
+    )
+
+
+def test_archive_refuses_a_dirty_export_unless_told(data_dir: Path) -> None:
+    """No commit describes code with uncommitted changes, so it is not published."""
+    _set_generated_by(data_dir, "v1.3.0-dirty")
+    result = run(ARCHIVE, "--data-dir", str(data_dir))
+    assert result.returncode == 1
+    assert "v1.3.0-dirty" in result.stderr and "--allow-dirty" in result.stderr
+    assert "EXPORT_OVERWRITE=1" in result.stderr
+    assert (data_dir / "json" / "metadata.json").is_file()
+
+    result = run(ARCHIVE, "--data-dir", str(data_dir), "--allow-dirty")
+    assert result.returncode == 0, result.stderr
+    assert "names no commit" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("generated_by", "expected"),
+    [
+        # A build from a version tag: the tag already names the commit.
+        ("v1.3.0", "No data-build tag: generated_by is v1.3.0"),
+        # From a commit after one, or with no version tag behind it: tag that commit.
+        (
+            "v1.3.0-7-gaa2b666",
+            'git tag -a 2026oct19 aa2b666 -m "pubmed2db used to create 2026oct19"',
+        ),
+        ("fca8601", "git tag -a 2026oct19 fca8601 "),
+        # An installed copy reports __version__, which names no commit.
+        ("1.3.0", "generated_by (1.3.0) names no commit"),
+    ],
+)
+def test_archive_says_whether_the_build_needs_a_tag(
+    data_dir: Path, generated_by: str, expected: str
+) -> None:
+    """docs/Releases.md, "Data builds between releases"."""
+    _set_generated_by(data_dir, generated_by)
+    result = run(ARCHIVE, "--data-dir", str(data_dir))
+    assert result.returncode == 0, result.stderr
+    assert expected in result.stdout
+
+
 def test_archive_judges_the_newest_report_by_time_not_name(data_dir: Path) -> None:
     """A hand run's undated --out must not hide a later dated report that failed."""
     manifests = data_dir / "manifests"
