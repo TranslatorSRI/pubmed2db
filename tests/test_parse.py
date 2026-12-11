@@ -175,6 +175,18 @@ def test_references_keep_every_id_and_the_text(write_pubmed_gz):
     ]
 
 
+@pytest.mark.parametrize(
+    ("text", "pmid"),
+    [("9001", 9001), ("9" * 18, int("9" * 18)), ("9" * 19, None), ("²", None), ("12a", None)],
+)
+def test_a_cited_pmid_is_kept_only_if_it_fits_a_bigint(text, pmid):
+    """A cited ID BIGINT cannot hold failed the file's whole batch, and `²`,
+    which `str.isdigit` accepts, failed the citing article in `int()`."""
+    from pubmed2db.parse import _cited_pmid
+
+    assert _cited_pmid(text) == pmid
+
+
 def test_article_ids_exclude_cited_references(write_pubmed_gz):
     """A cited reference's ArticleIdList must not become the article's own.
 

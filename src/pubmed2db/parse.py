@@ -248,7 +248,8 @@ def _references(element: etree._Element) -> list[Reference]:
     looks (it searches ``MedlineCitation``, and is always empty on real data;
     see FUTURE.md). ``.//`` also takes a ``ReferenceList`` nested in another.
 
-    A ``pubmed`` ID is kept only if it is all digits. PubMed writes a cited
+    A ``pubmed`` ID is kept only if it is ASCII digits that fit
+    ``article_reference.cited_pmid``'s BIGINT (:func:`_cited_pmid`). PubMed writes a cited
     PMCID as ``IdType="pmcid"``, often without its ``PMC`` prefix (``6864381``),
     where an article's own is ``IdType="pmc"`` with it; both are read, and the
     prefix is added so the value reads as ``article_id``'s does. The first ID of
@@ -270,13 +271,26 @@ def _references(element: etree._Element) -> list[Reference]:
         citation = None if citation_tag is None else "".join(citation_tag.itertext())
         references.append(
             Reference(
-                pmid=int(pmid) if pmid and pmid.isdigit() else None,
+                pmid=_cited_pmid(pmid),
                 pmcid=pmcid,
                 doi=ids.get("doi"),
                 citation=citation or None,
             )
         )
     return references
+
+
+def _cited_pmid(text: str | None) -> int | None:
+    """A cited ``pubmed`` ID as an integer, or ``None`` if it is not one.
+
+    Publisher-supplied, so anything can be there. ``str.isdigit`` alone is not
+    enough: it accepts ``²``, which ``int`` then refuses, losing the citing
+    article, and any length, which the file's Arrow batch then refuses at
+    BIGINT, losing the whole file. 18 digits always fit.
+    """
+    if text and text.isascii() and text.isdigit() and len(text) <= 18:
+        return int(text)
+    return None
 
 
 def _pmid_version(element: etree._Element) -> int | None:
