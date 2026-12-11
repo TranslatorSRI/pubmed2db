@@ -182,7 +182,7 @@ def measure_full(db: Path, export_dir: Path | None, scratch: Path, chunks: int =
                         {{'name': COALESCE(name, ''), 'kind': kind, 'orcid': COALESCE(orcid, '')}}
                         ORDER BY position) AS authors
                     FROM author au
-                    WHERE pmid >= {lo} AND pmid < {hi}
+                    WHERE pmid >= {lo} AND pmid < {hi} AND valid IS NOT FALSE
                       AND EXISTS (SELECT 1 FROM cur
                                   WHERE cur.pmid = au.pmid AND cur.source_file = au.source_file)
                     GROUP BY pmid, source_file

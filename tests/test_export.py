@@ -1044,3 +1044,12 @@ def test_references_export_one_curie_each_and_text_only_without_one(con, write_p
         "PMC:PMC6864381",
     ]
     assert doc["reference_citations"] == ["Smith J. A book. 1999."]
+
+
+def test_an_author_pubmed_marks_erroneous_is_not_exported(loaded_con, tmp_path):
+    """`ValidYN="N"` is PubMed saying the name is not an author's."""
+    from pubmed2db.export import export_json
+
+    loaded_con.execute("UPDATE author SET valid = false WHERE pmid = 1001")
+    doc = _read_ndjson(export_json(loaded_con, tmp_path / "json"))["PMID:1001"]
+    assert doc["authors"] == []

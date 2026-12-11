@@ -577,7 +577,8 @@ _JSON_FIELDS: tuple[JsonField, ...] = (
         '`[{"name": "Fang Wu", "kind": "author", "orcid": ""}, …]` in PubMed\'s order. '
         "`name` is `ForeName LastName`, not MEDLINE's `Wu F`; `kind` is `author` for a "
         "person and `collective` for a group; `orcid` is a bare iD or empty. "
-        "Authors PubMed gives no name or ORCID for are left out.",
+        "Authors PubMed gives no name or ORCID for are left out, and so are names it "
+        'marks as erroneous (`ValidYN="N"`).',
     ),
     JsonField(
         "reference_ids",
@@ -666,7 +667,8 @@ auths AS (
         ORDER BY position
     ) AS authors
     FROM author au
-    WHERE EXISTS (
+    -- ValidYN="N": a name PubMed marks as erroneous, not an author.
+    WHERE valid IS NOT FALSE AND EXISTS (
         SELECT 1 FROM _latest_snapshot la
         WHERE la.pmid = au.pmid AND la.source_file = au.source_file
     )

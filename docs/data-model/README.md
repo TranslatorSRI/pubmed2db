@@ -442,7 +442,7 @@ are not in PMID order.
 | `pub_date` | `article.medline_date`, else year + normalized month + day | PubMed's own date string, the same as `esummary`'s `pubdate`. Render citations from this; sort on `pub_year`. |
 | `publication_types` | `publication_type` | `[{"id": "MESH:D016454", "name": "Review"}, …]` in PubMed's order. |
 | `abstract` | `abstract_text` | Sections joined with a space, labels dropped. |
-| `authors` | `author` | `[{"name": "Fang Wu", "kind": "author", "orcid": ""}, …]` in PubMed's order. `name` is `ForeName LastName`, not MEDLINE's `Wu F`; `kind` is `author` for a person and `collective` for a group; `orcid` is a bare iD or empty. Authors PubMed gives no name or ORCID for are left out. |
+| `authors` | `author` | `[{"name": "Fang Wu", "kind": "author", "orcid": ""}, …]` in PubMed's order. `name` is `ForeName LastName`, not MEDLINE's `Wu F`; `kind` is `author` for a person and `collective` for a group; `orcid` is a bare iD or empty. Authors PubMed gives no name or ORCID for are left out, and so are names it marks as erroneous (`ValidYN="N"`). |
 | `reference_ids` | `article_reference` | One CURIE for each work the article cites that PubMed gives an ID for, in PubMed's order: `PMID:…`, else `PMC:PMC…`, else `doi:…`. The same work can appear twice, and the PMID need not be in this export. |
 | `reference_citations` | `article_reference.citation` | The citation text of each cited work PubMed gives no ID for, in PubMed's order: free text in no fixed style. A reference in `reference_ids` is not repeated here. |
 
