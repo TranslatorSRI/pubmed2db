@@ -51,7 +51,11 @@ from .util import current_rss_gib, eta_str, fmt_duration, peak_rss_gib
 
 logger = logging.getLogger(__name__)
 
-MANIFEST_VERSION = 2  # 2: n_unrecognized (data model 1.1)
+#: Bump when a shard's contents change shape, so `find_shard` refuses older
+#: shards rather than `load` reading a Parquet file they do not have. 3 added
+#: ``article_reference.parquet``; ``code_identity`` would also stale those
+#: shards, but not for an install with no git that kept its ``__version__``.
+MANIFEST_VERSION = 3  # 2: n_unrecognized; 3: article_reference (data model 1.1)
 MANIFEST = "manifest.json"
 PART = ".part"
 BAD = ".bad"
