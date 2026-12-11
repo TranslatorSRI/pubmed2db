@@ -115,10 +115,12 @@ def test_cli_status_flags_files_never_checked_for_unknown_elements(loaded_db):
     db_path = loaded_db
     result = CliRunner().invoke(main, ["--db", str(db_path), "status"])
     assert "not checked for unrecognized elements" not in result.output
+    assert "references are missing" not in result.output
 
     con = connect(db_path)
     con.execute(
-        "UPDATE source_file SET n_unrecognized = NULL WHERE file_name = 'pubmed25n0001.xml.gz'"
+        "UPDATE source_file SET n_unrecognized = NULL, n_references = NULL "
+        "WHERE file_name = 'pubmed25n0001.xml.gz'"
     )
     con.close()
 
@@ -128,6 +130,7 @@ def test_cli_status_flags_files_never_checked_for_unknown_elements(loaded_db):
         "1 file(s) loaded before data model 1.1 not checked for unrecognized elements"
         in result.output
     )
+    assert "1 file(s) loaded before article_reference existed" in result.output
 
 
 def test_cli_status_reports_unrecognized_elements_on_their_own_line(loaded_db):

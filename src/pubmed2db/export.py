@@ -889,6 +889,24 @@ def _logging_out_of_memory(temp_dir: str | None):
         raise
 
 
+def _stand_in_for_article_reference(con: duckdb.DuckDBPyConnection) -> None:
+    """Give a database without ``article_reference`` an empty one, for this connection.
+
+    The CLI opens an existing database read-only for ``export``, which skips
+    ``schema.sql``, so one on an older shape (a 1.0 database, or a 1.1.0 one
+    written before references were stored) has no such table. Its records
+    export ``[]``, and ``metadata.json``'s ``files_without_references`` says
+    why. A write open adds the table, empty, which reads the same.
+    """
+    (has_references,) = con.execute(
+        "SELECT count(*) FROM duckdb_tables() WHERE table_name = 'article_reference'"
+    ).fetchone()
+    if not has_references:
+        from .load import table_schemas
+
+        con.register("article_reference", table_schemas()["article_reference"].empty_table())
+
+
 def export_json(
     con: duckdb.DuckDBPyConnection,
     out_dir: str | Path,
@@ -939,6 +957,7 @@ def export_json(
     # query below would otherwise recompute it.
     with _duckdb_settings(con, **_HEAVY_STATEMENT_SETTINGS), _logging_out_of_memory(temp_dir):
         con.execute("CREATE OR REPLACE TEMP TABLE _latest_snapshot AS SELECT * FROM latest_article")
+    _stand_in_for_article_reference(con)
     total = con.execute("SELECT count(*) FROM _latest_snapshot").fetchone()[0]
     logger.info(
         "starting JSON export: %d document(s) to %s in %s%s",

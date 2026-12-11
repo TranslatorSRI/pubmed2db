@@ -1053,3 +1053,29 @@ def test_an_author_pubmed_marks_erroneous_is_not_exported(loaded_con, tmp_path):
     loaded_con.execute("UPDATE author SET valid = false WHERE pmid = 1001")
     doc = _read_ndjson(export_json(loaded_con, tmp_path / "json"))["PMID:1001"]
     assert doc["authors"] == []
+
+
+def test_a_database_without_article_reference_exports_read_only(loaded_db, tmp_path):
+    """A 1.0 database, or a 1.1.0 one written before references were stored,
+    opened read-only as the CLI opens it for `export`: no `article_reference`
+    and no `n_references`. Its records export `[]`, and metadata.json says
+    why rather than letting `[]` read as "cites nothing"."""
+    import duckdb
+
+    from pubmed2db.export import export_json
+
+    raw = duckdb.connect(str(loaded_db))
+    raw.execute("DROP VIEW latest_article_reference")
+    raw.execute("DROP TABLE article_reference")
+    raw.execute("ALTER TABLE source_file DROP COLUMN n_references")
+    raw.close()
+
+    con = duckdb.connect(str(loaded_db), read_only=True)
+    try:
+        docs = _read_ndjson(export_json(con, tmp_path / "json"))
+    finally:
+        con.close()
+    assert docs["PMID:1001"]["reference_ids"] == []
+    assert docs["PMID:1001"]["authors"]  # the rest of the record is there
+    metadata = json.loads((tmp_path / "json" / "metadata.json").read_text())
+    assert metadata["corpus"]["files_without_references"] == 2

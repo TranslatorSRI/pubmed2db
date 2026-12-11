@@ -378,6 +378,7 @@ def test_corpus_provenance_names_the_cutoff(loaded_con):
         "book_records_skipped": 0,
         "unrecognized_elements_skipped": 0,
         "files_without_unrecognized_count": 0,
+        "files_without_references": 0,
     }
 
 

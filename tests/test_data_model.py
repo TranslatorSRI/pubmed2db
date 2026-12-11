@@ -115,10 +115,11 @@ def test_an_older_minor_version_is_raised_to_ours(tmp_path, monkeypatch):
 
 
 def test_a_1_0_database_gains_n_unrecognized(tmp_path):
-    """1.1's one addition, migrated for real: a 1.0 database (simulated by
-    dropping the column and lowering the version) gains the column, its
+    """1.1's two `source_file` columns, migrated for real: a 1.0 database
+    (simulated by dropping them and lowering the version) gains them, its
     files already loaded read NULL there, and every rollup reports that file
-    as uncounted rather than as having none: a 0 has to mean "checked"."""
+    as uncounted rather than as having none: a 0 has to mean "checked", and an
+    empty reference list "cites nothing"."""
     from pubmed2db.status import corpus_provenance, summarize
 
     path = tmp_path / "db.duckdb"
@@ -129,6 +130,7 @@ def test_a_1_0_database_gains_n_unrecognized(tmp_path):
         " processed_at, n_articles, n_failed, n_book_records)"
         " VALUES ('pubmed25n0001.xml.gz', 'baseline', 25, 1, 25000001, now(), 3, 0, 0)"
     )
+    raw.execute("ALTER TABLE source_file DROP COLUMN n_references")
     raw.execute("ALTER TABLE source_file DROP COLUMN n_unrecognized")
     raw.execute("UPDATE pubmed2db_metadata SET value = '1.0.0' WHERE key = 'data_model_version'")
     raw.close()
@@ -136,14 +138,16 @@ def test_a_1_0_database_gains_n_unrecognized(tmp_path):
     con = connect(path)
     try:
         assert datamodel.stored_version(con) == "1.1.0"
-        assert con.execute("SELECT n_articles, n_unrecognized FROM source_file").fetchall() == [
-            (3, None)
-        ]
+        assert con.execute(
+            "SELECT n_articles, n_unrecognized, n_references FROM source_file"
+        ).fetchall() == [(3, None, None)]
         assert summarize(con)["skipped_records"] == 0
         assert summarize(con)["files_without_unrecognized_count"] == 1
         provenance = corpus_provenance(con)
         assert provenance["unrecognized_elements_skipped"] == 0
         assert provenance["files_without_unrecognized_count"] == 1
+        assert summarize(con)["files_without_references"] == 1
+        assert provenance["files_without_references"] == 1
     finally:
         con.close()
 

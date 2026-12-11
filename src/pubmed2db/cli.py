@@ -749,6 +749,12 @@ def status(ctx: click.Context) -> None:
                 "data model 1.1 not checked for unrecognized elements "
                 "(`load --force` re-parses them)"
             )
+        if s["files_without_references"]:
+            click.echo(
+                f"           {s['files_without_references']} file(s) loaded before "
+                "article_reference existed, so their records' references are missing "
+                "(`load --force` re-parses them)"
+            )
         click.echo(
             f"           {s['article_versions']} article version(s); "
             f"{s['latest_documents']} latest document(s)"

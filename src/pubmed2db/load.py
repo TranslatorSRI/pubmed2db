@@ -380,6 +380,7 @@ def _load_parsed_rows(
         parsed.n_failed,
         parsed.n_book_records,
         parsed.n_unrecognized,
+        batches["article_reference"].num_rows,
     )
     _upsert_source_file(con, source_file, kind, counts)
     timing.registry += time.perf_counter() - started
@@ -394,6 +395,7 @@ class FileCounts(NamedTuple):
     n_failed: int
     n_book_records: int
     n_unrecognized: int  #: unknown top-level elements skipped (data model 1.1)
+    n_references: int  #: ``article_reference`` rows stored (data model 1.1)
 
 
 def _upsert_source_file(
@@ -406,8 +408,8 @@ def _upsert_source_file(
             INSERT INTO source_file
                 (file_name, kind, year_yy, file_number, file_order_key,
                  downloaded_at, processed_at, n_articles, n_deletions,
-                 n_failed, n_book_records, n_unrecognized)
-            VALUES (?, ?, ?, ?, ?, now(), now(), ?, ?, ?, ?, ?)
+                 n_failed, n_book_records, n_unrecognized, n_references)
+            VALUES (?, ?, ?, ?, ?, now(), now(), ?, ?, ?, ?, ?, ?)
             ON CONFLICT (file_name) DO UPDATE SET
                 kind = excluded.kind,
                 -- Files obtained outside `download` (rsync/FTP) have no
@@ -423,7 +425,8 @@ def _upsert_source_file(
                 n_deletions = excluded.n_deletions,
                 n_failed = excluded.n_failed,
                 n_book_records = excluded.n_book_records,
-                n_unrecognized = excluded.n_unrecognized
+                n_unrecognized = excluded.n_unrecognized,
+                n_references = excluded.n_references
             """,
         [source_file, kind, year_yy, file_number, order_key, *counts],
     )

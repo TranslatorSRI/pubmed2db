@@ -105,6 +105,7 @@ class Manifest:
             self.n_failed,
             self.n_book_records,
             self.n_unrecognized,
+            self.rows["article_reference"],
         )
 
     def write(self, path: Path) -> None:
