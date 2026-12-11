@@ -62,3 +62,26 @@ def test_resolution_judges_each_reference_by_its_curie(loaded_con, tmp_path):
         "PMID": {"references": 3, "in_the_database": 2},
         "doi": {"references": 1, "in_the_database": 0},
     }
+
+
+def test_measure_export_lists_runs_both_forms(loaded_db, tmp_path):
+    """scripts/measure_export_lists.py backs export._LIST_AGGREGATES' comment;
+    both forms have to run, on a database with references and without."""
+    import json
+    import subprocess
+    import sys
+
+    script = SCRIPT.parent / "measure_export_lists.py"
+    out = subprocess.run(
+        [sys.executable, str(script), str(loaded_db), "--scratch", str(tmp_path / "s")],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    rows = [json.loads(line) for line in out.splitlines()]
+    assert [(r["aggregate"], r["outcome"]) for r in rows] == [
+        ("_authors", "finished"),
+        ("_authors", "finished"),
+        ("_references", "finished"),
+        ("_references", "finished"),
+    ]

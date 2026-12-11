@@ -1055,6 +1055,20 @@ def test_an_author_pubmed_marks_erroneous_is_not_exported(loaded_con, tmp_path):
     assert doc["authors"] == []
 
 
+def test_the_list_aggregates_do_not_depend_on_their_chunks(loaded_con, tmp_path, monkeypatch):
+    """`authors` and the references are built one PMID range at a time; a
+    record must come out the same whichever range, or how many, it falls in."""
+    from pubmed2db import export as ex
+
+    def export(chunks: int) -> dict:
+        monkeypatch.setattr(ex, "_LIST_AGGREGATE_CHUNKS", chunks)
+        return _read_ndjson(ex.export_json(loaded_con, tmp_path / str(chunks), shards=1))
+
+    one = export(1)
+    assert one["PMID:1001"]["reference_ids"], one  # something to lose
+    assert export(1000) == one
+
+
 def test_a_database_without_article_reference_exports_read_only(loaded_db, tmp_path):
     """A 1.0 database, or a 1.1.0 one written before references were stored,
     opened read-only as the CLI opens it for `export`: no `article_reference`

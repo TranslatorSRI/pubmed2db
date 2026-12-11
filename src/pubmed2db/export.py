@@ -622,6 +622,93 @@ _REFERENCE_ID_SQL = (
     f"'{ID_PREFIXES['pmc']}:' || cited_pmcid, '{ID_PREFIXES['doi']}:' || cited_doi)"
 )
 
+#: The export's two largest aggregates, over ``author`` (~227M rows) and
+#: ``article_reference`` (~440M), each a ``SELECT`` that ``{range}`` confines
+#: to a PMID range. :func:`_materialize_lists` builds them into temp tables,
+#: one range at a time, before the COPY joins them. On the 2026sep25 corpus
+#: under a 25.5 GiB memory limit, the authors aggregate as a CTE of the COPY
+#: ran out of memory after 22 s; in 16 ranges it finished in 139 s at 12.4 GiB
+#: peak RSS (2026-12-11, a laptop; ``scripts/measure_export_lists.py`` takes
+#: both). ``abs``, ``ids`` and ``pts`` stay CTEs, as in every export
+#: docs/Memory.md measured. The references are unmeasured at corpus scale,
+#: having never been loaded at it; the same script measures them on a database
+#: that has them.
+_LIST_AGGREGATES = {
+    "_authors": """
+        SELECT pmid, source_file, list(
+            {'name': COALESCE(name, ''), 'kind': kind, 'orcid': COALESCE(orcid, '')}
+            ORDER BY position
+        ) AS authors
+        FROM author au
+        -- ValidYN="N": a name PubMed marks as erroneous, not an author.
+        WHERE valid IS NOT FALSE AND {range}
+          AND EXISTS (
+              SELECT 1 FROM _latest_snapshot la
+              WHERE la.pmid = au.pmid AND la.source_file = au.source_file
+          )
+        GROUP BY pmid, source_file
+    """,
+    "_references": f"""
+        SELECT pmid, source_file,
+            list({_REFERENCE_ID_SQL} ORDER BY position)
+                FILTER (WHERE {_REFERENCE_ID_SQL} IS NOT NULL) AS reference_ids,
+            list(citation ORDER BY position)
+                FILTER (WHERE {_REFERENCE_ID_SQL} IS NULL AND trim(citation) <> '')
+                AS reference_citations
+        FROM article_reference ar
+        WHERE {{range}}
+          AND EXISTS (
+              SELECT 1 FROM _latest_snapshot la
+              WHERE la.pmid = ar.pmid AND la.source_file = ar.source_file
+          )
+        GROUP BY pmid, source_file
+    """,
+}
+
+#: PMID ranges per aggregate, as in ``scripts/measure_citation_size.py``.
+#: ponytail: fixed, not sized from memory_limit; raise it if one range runs out.
+_LIST_AGGREGATE_CHUNKS = 16
+
+
+def _stand_in_for_article_reference(con: duckdb.DuckDBPyConnection) -> None:
+    """Give a database without ``article_reference`` an empty one, for this connection.
+
+    The CLI opens an existing database read-only for ``export``, which skips
+    ``schema.sql``, so one on an older shape (a 1.0 database, or a 1.1.0 one
+    written before references were stored) has no such table. Its records
+    export ``[]``, and ``metadata.json``'s ``files_without_references`` says
+    why. A write open adds the table, empty, which reads the same.
+    """
+    (has_references,) = con.execute(
+        "SELECT count(*) FROM duckdb_tables() WHERE table_name = 'article_reference'"
+    ).fetchone()
+    if not has_references:
+        from .load import table_schemas
+
+        con.register("article_reference", table_schemas()["article_reference"].empty_table())
+
+
+def _materialize_lists(
+    con: duckdb.DuckDBPyConnection, names: tuple[str, ...] = tuple(_LIST_AGGREGATES)
+) -> None:
+    """Build :data:`_LIST_AGGREGATES` into temp tables, one PMID range at a time.
+
+    Needs ``_latest_snapshot``, and an ``article_reference``, if only
+    :func:`_stand_in_for_article_reference`'s.
+    """
+    (top,) = con.execute("SELECT COALESCE(max(pmid), 0) + 1 FROM _latest_snapshot").fetchone()
+    step = -(-top // _LIST_AGGREGATE_CHUNKS)
+    for name in names:
+        select = _LIST_AGGREGATES[name]
+        for i in range(_LIST_AGGREGATE_CHUNKS):
+            lo, hi = i * step, (i + 1) * step
+            chunk = select.replace("{range}", f"pmid >= {lo} AND pmid < {hi}")
+            if i == 0:
+                con.execute(f"CREATE OR REPLACE TEMP TABLE {name} AS {chunk}")
+            else:
+                con.execute(f"INSERT INTO {name} {chunk}")
+
+
 _LATEST_METADATA_SQL = f"""
 WITH abs AS (
     SELECT pmid, source_file, string_agg(text, ' ' ORDER BY position) AS abstract
@@ -660,33 +747,6 @@ pts AS (
         WHERE la.pmid = pt.pmid AND la.source_file = pt.source_file
     )
     GROUP BY pmid, source_file
-),
-auths AS (
-    SELECT pmid, source_file, list(
-        {{'name': COALESCE(name, ''), 'kind': kind, 'orcid': COALESCE(orcid, '')}}
-        ORDER BY position
-    ) AS authors
-    FROM author au
-    -- ValidYN="N": a name PubMed marks as erroneous, not an author.
-    WHERE valid IS NOT FALSE AND EXISTS (
-        SELECT 1 FROM _latest_snapshot la
-        WHERE la.pmid = au.pmid AND la.source_file = au.source_file
-    )
-    GROUP BY pmid, source_file
-),
-refs AS (
-    SELECT pmid, source_file,
-        list({_REFERENCE_ID_SQL} ORDER BY position)
-            FILTER (WHERE {_REFERENCE_ID_SQL} IS NOT NULL) AS reference_ids,
-        list(citation ORDER BY position)
-            FILTER (WHERE {_REFERENCE_ID_SQL} IS NULL AND trim(citation) <> '')
-            AS reference_citations
-    FROM article_reference ar
-    WHERE EXISTS (
-        SELECT 1 FROM _latest_snapshot la
-        WHERE la.pmid = ar.pmid AND la.source_file = ar.source_file
-    )
-    GROUP BY pmid, source_file
 )
 SELECT
     PROJECTION
@@ -695,8 +755,8 @@ LEFT JOIN journal j ON la.nlm_catalog_id = j.nlm_catalog_id
 LEFT JOIN abs ON abs.pmid = la.pmid AND abs.source_file = la.source_file
 LEFT JOIN ids ON ids.pmid = la.pmid AND ids.source_file = la.source_file
 LEFT JOIN pts ON pts.pmid = la.pmid AND pts.source_file = la.source_file
-LEFT JOIN auths ON auths.pmid = la.pmid AND auths.source_file = la.source_file
-LEFT JOIN refs ON refs.pmid = la.pmid AND refs.source_file = la.source_file
+LEFT JOIN _authors auths ON auths.pmid = la.pmid AND auths.source_file = la.source_file
+LEFT JOIN _references refs ON refs.pmid = la.pmid AND refs.source_file = la.source_file
 """.replace(
     "PROJECTION",
     ",\n    ".join(f'{field.sql} AS "{field.name}"' for field in _JSON_FIELDS),
@@ -889,24 +949,6 @@ def _logging_out_of_memory(temp_dir: str | None):
         raise
 
 
-def _stand_in_for_article_reference(con: duckdb.DuckDBPyConnection) -> None:
-    """Give a database without ``article_reference`` an empty one, for this connection.
-
-    The CLI opens an existing database read-only for ``export``, which skips
-    ``schema.sql``, so one on an older shape (a 1.0 database, or a 1.1.0 one
-    written before references were stored) has no such table. Its records
-    export ``[]``, and ``metadata.json``'s ``files_without_references`` says
-    why. A write open adds the table, empty, which reads the same.
-    """
-    (has_references,) = con.execute(
-        "SELECT count(*) FROM duckdb_tables() WHERE table_name = 'article_reference'"
-    ).fetchone()
-    if not has_references:
-        from .load import table_schemas
-
-        con.register("article_reference", table_schemas()["article_reference"].empty_table())
-
-
 def export_json(
     con: duckdb.DuckDBPyConnection,
     out_dir: str | Path,
@@ -957,7 +999,8 @@ def export_json(
     # query below would otherwise recompute it.
     with _duckdb_settings(con, **_HEAVY_STATEMENT_SETTINGS), _logging_out_of_memory(temp_dir):
         con.execute("CREATE OR REPLACE TEMP TABLE _latest_snapshot AS SELECT * FROM latest_article")
-    _stand_in_for_article_reference(con)
+        _stand_in_for_article_reference(con)
+        _materialize_lists(con)
     total = con.execute("SELECT count(*) FROM _latest_snapshot").fetchone()[0]
     logger.info(
         "starting JSON export: %d document(s) to %s in %s%s",
