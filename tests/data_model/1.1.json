@@ -351,6 +351,9 @@
     "pub_day",
     "pub_date",
     "publication_types",
-    "abstract"
+    "abstract",
+    "authors",
+    "reference_ids",
+    "reference_citations"
   ]
 }

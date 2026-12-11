@@ -568,6 +568,33 @@ _JSON_FIELDS: tuple[JsonField, ...] = (
         "`abstract_text`",
         "Sections joined with a space, labels dropped.",
     ),
+    # Our own fields from here on (#18, #111), appended after the
+    # DocumentMetadataAPI's so a consumer reading by position is unaffected.
+    JsonField(
+        "authors",
+        "COALESCE(auths.authors, []::STRUCT(name VARCHAR, kind VARCHAR, orcid VARCHAR)[])",
+        "`author`",
+        '`[{"name": "Fang Wu", "kind": "author", "orcid": ""}, …]` in PubMed\'s order. '
+        "`name` is `ForeName LastName`, not MEDLINE's `Wu F`; `kind` is `author` for a "
+        "person and `collective` for a group; `orcid` is a bare iD or empty. "
+        "Authors PubMed gives no name or ORCID for are left out.",
+    ),
+    JsonField(
+        "reference_ids",
+        "COALESCE(refs.reference_ids, []::VARCHAR[])",
+        "`article_reference`",
+        "One CURIE for each work the article cites that PubMed gives an ID for, in "
+        "PubMed's order: `PMID:…`, else `PMC:PMC…`, else `doi:…`. The same work can "
+        "appear twice, and the PMID need not be in this export.",
+    ),
+    JsonField(
+        "reference_citations",
+        "COALESCE(refs.reference_citations, []::VARCHAR[])",
+        "`article_reference.citation`",
+        "The citation text of each cited work PubMed gives no ID for, in PubMed's "
+        "order: free text in no fixed style. A reference in `reference_ids` is not "
+        "repeated here.",
+    ),
 )
 
 #: The exported field names, in order — an external contract with Node Annotator
@@ -587,6 +614,13 @@ JSON_FIELDS = tuple(field.name for field in _JSON_FIELDS)
 #: membership no longer depends on scan order, since each writer thread owns a
 #: file. Nothing downstream consumes the order — the ingest is an ElasticSearch
 #: bulk load, and `validate` sorts its own PMID manifest.
+#: A reference's one CURIE, PMID first: a cited PMID is a key into the export
+#: itself, whose record carries the work's PMCID and DOI in `identifiers`.
+_REFERENCE_ID_SQL = (
+    "COALESCE('PMID:' || cited_pmid, "
+    f"'{ID_PREFIXES['pmc']}:' || cited_pmcid, '{ID_PREFIXES['doi']}:' || cited_doi)"
+)
+
 _LATEST_METADATA_SQL = f"""
 WITH abs AS (
     SELECT pmid, source_file, string_agg(text, ' ' ORDER BY position) AS abstract
@@ -625,6 +659,32 @@ pts AS (
         WHERE la.pmid = pt.pmid AND la.source_file = pt.source_file
     )
     GROUP BY pmid, source_file
+),
+auths AS (
+    SELECT pmid, source_file, list(
+        {{'name': COALESCE(name, ''), 'kind': kind, 'orcid': COALESCE(orcid, '')}}
+        ORDER BY position
+    ) AS authors
+    FROM author au
+    WHERE EXISTS (
+        SELECT 1 FROM _latest_snapshot la
+        WHERE la.pmid = au.pmid AND la.source_file = au.source_file
+    )
+    GROUP BY pmid, source_file
+),
+refs AS (
+    SELECT pmid, source_file,
+        list({_REFERENCE_ID_SQL} ORDER BY position)
+            FILTER (WHERE {_REFERENCE_ID_SQL} IS NOT NULL) AS reference_ids,
+        list(citation ORDER BY position)
+            FILTER (WHERE {_REFERENCE_ID_SQL} IS NULL AND trim(citation) <> '')
+            AS reference_citations
+    FROM article_reference ar
+    WHERE EXISTS (
+        SELECT 1 FROM _latest_snapshot la
+        WHERE la.pmid = ar.pmid AND la.source_file = ar.source_file
+    )
+    GROUP BY pmid, source_file
 )
 SELECT
     PROJECTION
@@ -633,6 +693,8 @@ LEFT JOIN journal j ON la.nlm_catalog_id = j.nlm_catalog_id
 LEFT JOIN abs ON abs.pmid = la.pmid AND abs.source_file = la.source_file
 LEFT JOIN ids ON ids.pmid = la.pmid AND ids.source_file = la.source_file
 LEFT JOIN pts ON pts.pmid = la.pmid AND pts.source_file = la.source_file
+LEFT JOIN auths ON auths.pmid = la.pmid AND auths.source_file = la.source_file
+LEFT JOIN refs ON refs.pmid = la.pmid AND refs.source_file = la.source_file
 """.replace(
     "PROJECTION",
     ",\n    ".join(f'{field.sql} AS "{field.name}"' for field in _JSON_FIELDS),

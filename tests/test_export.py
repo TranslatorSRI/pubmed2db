@@ -163,6 +163,10 @@ def test_json_export_uses_spec_fields(loaded_con, tmp_path):
             {"id": "MESH:D016420", "name": "Comment"},
         ],
         "abstract": "The revised abstract for article one.",
+        "authors": [{"name": "Jane Smith", "kind": "author", "orcid": ""}],
+        # v2's one reference, as a PMID although it also has a PMCID and DOI.
+        "reference_ids": ["PMID:9999"],
+        "reference_citations": [],
     }
 
 
@@ -1024,3 +1028,19 @@ def test_the_export_holds_allocator_memory_for_its_heavy_statements(loaded_con, 
         "current_setting('allocator_bulk_deallocation_flush_threshold')"
     ).fetchone()
     assert after == before
+
+
+def test_references_export_one_curie_each_and_text_only_without_one(con, write_pubmed_gz, tmp_path):
+    """PMID before PMC before DOI, duplicates kept, and text only where no ID is given."""
+    from pubmed2db.export import export_json
+    from pubmed2db.load import load_file
+
+    load_file(con, write_pubmed_gz("pubmed25n0001"), kind="baseline")
+    doc = _read_ndjson(export_json(con, tmp_path / "json"))["PMID:1001"]
+    assert doc["reference_ids"] == [
+        "PMID:9001",
+        "doi:10.1000/nopmid",
+        "PMID:9001",
+        "PMC:PMC6864381",
+    ]
+    assert doc["reference_citations"] == ["Smith J. A book. 1999."]
