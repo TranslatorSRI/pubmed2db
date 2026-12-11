@@ -608,11 +608,9 @@ Do this for a new baseline year, or after a major data-model bump.
   extraction looks under `MedlineCitation` for a `<ReferenceList>` that PubMed puts
   under `<PubmedData>`, so it never finds one; and its article-ID extraction
   descends into that `<ReferenceList>`, attributing every cited reference's DOI to
-  the citing article. We parse the article IDs ourselves, and the MeSH headings
-  too, since upstream's model of them rewrites IDs between releases; the
-  reference bug is moot here because we deliberately do not store the citation
-  graph (it would be the largest table in the database:
-  [`docs/UnstoredElements.md`](./docs/UnstoredElements.md)).
+  the citing article. We parse the article IDs and the reference list
+  ourselves, and the MeSH headings too, since upstream's model of them rewrites
+  IDs between releases.
   We also parse `J_Entrez.txt` ourselves. Upstream's
   `catalog.process_journal_overview()` raised on the real file until
   [pubmed-downloader#16](https://github.com/cthoyt/pubmed-downloader/pull/16)

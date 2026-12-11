@@ -271,15 +271,20 @@ explains its part; this table is only a map.
   `int()` raises on; those wildcards split two ways for `active` (`uuuu` is
   *unknown*, `19uu` is *ceased* at an uncertain date); and ISSN comparisons are
   meaningless unless filtered to `ValidYN="Y"`.
-- **No citation graph, and that is a decision, not a gap.** 30% of records
-  carry a `ReferenceList`, averaging 37 references: about 440M rows before the
-  per-version copies, more than `mesh_heading`'s 379M, for a graph that covers
-  under a third of the corpus. An external graph joined by PMID is tried first
-  (#102), and #71 stays open in case that is not enough.
-  `parse._cited_pmids` is parked (uncalled) with re-enabling instructions in
-  its docstring; `test_no_reference_citation_table` stops it creeping back.
+- **`article_reference` is the largest table, and was taken on size
+  knowingly (#111).** 30% of records carry a `ReferenceList`, averaging 37
+  references: about 440M rows before the per-version copies, more than
+  `mesh_heading`'s 379M. It was left out on size until a consumer (NIAID Data
+  Ecosystem) asked for citations; `scripts/measure_citation_size.py` gives
+  what it costs the database and the export, and its results are on #111.
+  It keeps the text of every reference, not only those without an ID, and
+  the export ships the text only for those (`reference_citations`); the
+  others go out as one CURIE each (`reference_ids`), since a consumer
+  dereferences them against the export's own records. `parse._references`
+  reads the list itself because upstream looks for it in the wrong place
+  (`FUTURE.md`).
 - **Measure an element before arguing about storing it, on files spread
-  through the baseline.** The line above said "one real article carries ~444
+  through the baseline.** The docs said "one real article carries ~444
   references" for months, and the average is 37.
   `scripts/measure_elements.py --fetch 24` counts every element pubmed2db does
   not read, and [`docs/UnstoredElements.md`](./docs/UnstoredElements.md) has

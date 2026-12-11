@@ -325,7 +325,8 @@ the traps.
                           ├──< publication_type     position
                           ├──< article_grant
                           ├──< article_id
-                          └──< history
+                          ├──< history
+                          └──< article_reference    position
 ```
 
 **Field values are verbatim.** Text is stored as PubMed wrote it:
@@ -374,6 +375,15 @@ The NDJSON export is where values get normalized.
     DOIs.
   - `id_type` is an open vocabulary.
   - Match DOIs case-insensitively. PubMed is not consistent about their case.
+- **`article_reference`**: the works the article cites, in PubMed's order, one
+  row per `ReferenceList/Reference`. The largest table: about 11 per record
+  over the corpus, and 37 on the 30% of records that have a list.
+  - `cited_pmid` is a join key into `article.pmid`, but the cited record need
+    not be in the database.
+  - About 88% of references carry a PMID in the baseline; recent records
+    carry fewer IDs, and many references have only `citation`, a free-text
+    string in no fixed style.
+  - The same work can be listed twice.
 - **`article_grant`** and **`history`**: unordered. `history` holds the record's
   dated events: `received`, `accepted`, `pubmed` (entered PubMed), `medline`,
   `retracted` and others.
@@ -479,11 +489,6 @@ fetch them that way is [#27](https://github.com/TranslatorSRI/pubmed2db/issues/2
 
 **PubMed elements never read.** Nothing stores:
 
-- `ReferenceList`: the citation graph. 30% of records carry one, averaging 37
-  references, which would be about 440M rows, more than any table here
-  ([#71](https://github.com/TranslatorSRI/pubmed2db/issues/71)). Joining an
-  external citation graph by PMID is the route being tried first
-  ([#102](https://github.com/TranslatorSRI/pubmed2db/issues/102)).
 - `KeywordList`, `ChemicalList`, `SupplMeshList`, `CommentsCorrectionsList`
   (errata and retraction notices), `DataBankList`
   ([#20](https://github.com/TranslatorSRI/pubmed2db/issues/20)), `GeneSymbolList`,

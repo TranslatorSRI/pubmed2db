@@ -16,7 +16,8 @@ We drive the XML iteration ourselves (rather than using
    too, because upstream's model of them loses names or order, or rewrites
    their IDs (:func:`_publication_types`, :func:`_mesh_headings`).
 
-:func:`_cited_pmids` is deliberately unused — see its docstring.
+The reference list is read here too (:func:`_references`), since upstream looks
+for it in the wrong place.
 """
 
 from __future__ import annotations
@@ -76,6 +77,8 @@ class ParsedArticle:
     #: In PubMed's order; see :func:`_mesh_headings` for why we don't use the
     #: upstream ``Article.headings``.
     mesh_headings: list[MeshHeading] = field(default_factory=list)
+    #: The ``<ReferenceList>``, in PubMed's order; see :func:`_references`.
+    references: list[Reference] = field(default_factory=list)
 
     @property
     def pubmed(self) -> int:
@@ -228,35 +231,52 @@ def _mesh_headings(element: etree._Element) -> list[MeshHeading]:
     return headings
 
 
-def _cited_pmids(element: etree._Element) -> list[int]:
-    """Cited PMIDs from ``<ReferenceList>``, deduplicated, in document order.
+class Reference(NamedTuple):
+    """One ``<ReferenceList>/<Reference>``: the IDs PubMed gives for the cited work, and its text."""
 
-    **Parked: nothing calls this.** The citation graph was dropped on size:
-    30% of records carry a ``<ReferenceList>``, averaging 37 references, so
-    ``reference_citation`` would be about 440M rows, more than any table in
-    the database (docs/UnstoredElements.md, "References"; #71). Calling this
-    per article would also cost an XPath search across all ~40M records for a
-    result we discard.
+    pmid: int | None
+    pmcid: str | None
+    doi: str | None
+    citation: str | None
 
-    Kept because it is the working half of a known upstream bug we still intend
-    to investigate (see FUTURE.md): ``Article.cites_pubmed_ids`` looks for
-    ``.//ReferenceList/Reference`` under ``MedlineCitation``, but PubMed puts
-    ``<ReferenceList>`` under ``<PubmedData>``, so upstream always yields an
-    empty list on real data. Searching the whole ``PubmedArticle`` element finds
-    it in either position.
 
-    To re-enable: re-add the ``reference_citation`` table to ``schema.sql`` and
-    to ``load._VERSIONED_TABLES`` (which also types the staged shards, so
-    bump ``stage.MANIFEST_VERSION``), call this from :func:`parse_file`, and
-    insert the rows in ``load._article_rows``.
+def _references(element: etree._Element) -> list[Reference]:
+    """The works the article cites, in document order, duplicates kept.
+
+    Searches the whole ``PubmedArticle``: PubMed puts ``<ReferenceList>``
+    under ``<PubmedData>``, where upstream's ``Article.cites_pubmed_ids`` never
+    looks (it searches ``MedlineCitation``, and is always empty on real data;
+    see FUTURE.md). ``.//`` also takes a ``ReferenceList`` nested in another.
+
+    A ``pubmed`` ID is kept only if it is all digits. PubMed writes a cited
+    PMCID as ``IdType="pmcid"``, often without its ``PMC`` prefix (``6864381``),
+    where an article's own is ``IdType="pmc"`` with it; both are read, and the
+    prefix is added so the value reads as ``article_id``'s does. The first ID of
+    each type wins. ``<Citation>`` is kept verbatim, inline markup flattened.
     """
-    seen: dict[int, None] = {}
-    for article_id in element.findall(".//ReferenceList/Reference//ArticleIdList/ArticleId"):
-        if article_id.get("IdType") == "pubmed" and article_id.text:
-            text = article_id.text.strip()
-            if text.isdigit():
-                seen.setdefault(int(text), None)
-    return list(seen)
+    references = []
+    for ref in element.iterfind(".//ReferenceList/Reference"):
+        ids: dict[str, str] = {}
+        for article_id in ref.iterfind("ArticleIdList/ArticleId"):
+            text = (article_id.text or "").strip()
+            if text:
+                ids.setdefault(article_id.get("IdType") or "", text)
+        pmid = ids.get("pubmed")
+        pmcid = ids.get("pmcid") or ids.get("pmc")
+        if pmcid and not pmcid.upper().startswith("PMC"):
+            pmcid = "PMC" + pmcid
+        citation_tag = ref.find("Citation")
+        # Verbatim, inline markup (<i>, <sup>) flattened, as the article's own text is.
+        citation = None if citation_tag is None else "".join(citation_tag.itertext())
+        references.append(
+            Reference(
+                pmid=int(pmid) if pmid and pmid.isdigit() else None,
+                pmcid=pmcid,
+                doi=ids.get("doi"),
+                citation=citation or None,
+            )
+        )
+    return references
 
 
 def _pmid_version(element: etree._Element) -> int | None:
@@ -425,6 +445,7 @@ def _parse_article(element: etree._Element, path: str | Path, result: ParsedFile
             article_ids=_article_ids(element),
             publication_types=_publication_types(element),
             mesh_headings=_mesh_headings(element),
+            references=_references(element),
         )
     )
 

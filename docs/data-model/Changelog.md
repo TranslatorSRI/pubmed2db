@@ -11,13 +11,14 @@ how to tell whether a build carries a fix, are in
 
 ## 1.1.0
 
-Adds `schema.json` beside the NDJSON export, and `source_file.n_unrecognized`.
+Adds `schema.json` beside the NDJSON export, `source_file.n_unrecognized`, and
+the reference list each article cites (`article_reference`).
 Not yet in a release.
 
 | Output | What a consumer must do |
 | --- | --- |
 | NDJSON | Nothing: the records are unchanged. Each export now holds `schema.json`, a JSON Schema (draft 2020-12) for one record, with every field's type and description, which a consumer can validate records against. `metadata.json` gives its SHA-256 under a new `schema` key. `files` and `SHA256SUMS` still list only the shards, so `sha256sum -c SHA256SUMS` passes without downloading it. `metadata.json`'s `corpus` block also gains `unrecognized_elements_skipped`, and `files_without_unrecognized_count` beside it: the loaded files that were never counted, because a database loaded them before 1.1. Read a 0 as "none found" only when both are 0. |
-| DuckDB | Nothing. `source_file.n_unrecognized` counts unknown elements the parser skipped directly under `PubmedArticleSet`, in a file it otherwise read; anything but 0 means PubMed changed its file format. A 1.0 database gains the column, and is stamped 1.1.0, when 1.1 code first writes to it (`status`, `stage` and `validate` open it read-only and leave it as it is); the column is NULL for the files already loaded. |
+| DuckDB | Nothing. `source_file.n_unrecognized` counts unknown elements the parser skipped directly under `PubmedArticleSet`, in a file it otherwise read; anything but 0 means PubMed changed its file format. A 1.0 database gains the column, and is stamped 1.1.0, when 1.1 code first writes to it (`status`, `stage` and `validate` open it read-only and leave it as it is); the column is NULL for the files already loaded. `article_reference` (and `latest_article_reference`) holds each article version's `ReferenceList`: the cited work's PMID, PMCID and DOI where PubMed gives them, and the citation text. A 1.0 database gains the table empty; it fills only for files loaded after that, so a database with references for every record needs `load --force` or a fresh build. |
 
 ## 1.0.0
 

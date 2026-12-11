@@ -57,6 +57,19 @@
         "id_value VARCHAR"
       ]
     },
+    "article_reference": {
+      "kind": "table",
+      "tier": "stable",
+      "columns": [
+        "pmid BIGINT",
+        "source_file VARCHAR",
+        "position INTEGER",
+        "cited_pmid BIGINT",
+        "cited_pmcid VARCHAR",
+        "cited_doi VARCHAR",
+        "citation VARCHAR"
+      ]
+    },
     "author": {
       "kind": "table",
       "tier": "stable",
@@ -175,6 +188,19 @@
         "source_file VARCHAR",
         "id_type VARCHAR",
         "id_value VARCHAR"
+      ]
+    },
+    "latest_article_reference": {
+      "kind": "view",
+      "tier": "stable",
+      "columns": [
+        "pmid BIGINT",
+        "source_file VARCHAR",
+        "position INTEGER",
+        "cited_pmid BIGINT",
+        "cited_pmcid VARCHAR",
+        "cited_doi VARCHAR",
+        "citation VARCHAR"
       ]
     },
     "latest_author": {

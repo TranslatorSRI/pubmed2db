@@ -277,11 +277,27 @@ COMMENT ON COLUMN article_grant.acronym IS 'Acronym: the funding institute''s tw
 COMMENT ON COLUMN article_grant.agency IS 'Agency, e.g. NIGMS NIH HHS.';
 COMMENT ON COLUMN article_grant.country IS 'Country of the agency, e.g. United States.';
 
--- No `reference_citation` table: the citation graph is deliberately not stored.
--- 30% of records carry a ReferenceList, averaging 37 references: about 440M
--- rows, more than any table here (docs/UnstoredElements.md, "References").
--- Citation analysis joins an external graph by PMID instead (#102).
--- `parse._cited_pmids` keeps the extraction if that changes (#71).
+-- The works each article cites (<ReferenceList>, #71). One row per reference,
+-- so it is the largest table here (about 11 per record over the baseline;
+-- docs/UnstoredElements.md, "References"). The IDs are what most consumers
+-- want; the text is kept for every reference, not only those without one.
+CREATE TABLE IF NOT EXISTS article_reference (
+    pmid        BIGINT NOT NULL,
+    source_file TEXT   NOT NULL,
+    position    INTEGER NOT NULL,              -- 0-based, PubMed's order
+    cited_pmid  BIGINT,
+    cited_pmcid TEXT,
+    cited_doi   TEXT,
+    citation    TEXT
+);
+COMMENT ON TABLE article_reference IS 'Stable. Per version: one row per ReferenceList/Reference, a work the article cites, with the IDs PubMed gives for it and its citation text. Records without a ReferenceList have none; a nested ReferenceList''s references are included.';
+COMMENT ON COLUMN article_reference.pmid IS 'With source_file, the citing article version; joins article.';
+COMMENT ON COLUMN article_reference.source_file IS 'With pmid, the citing article version; joins article.';
+COMMENT ON COLUMN article_reference.position IS '0-based, in PubMed''s order. The same work can be listed twice.';
+COMMENT ON COLUMN article_reference.cited_pmid IS 'The cited work''s PMID (ArticleId[@IdType=pubmed]). NULL when PubMed gives none or it is not a number. It need not be a PMID this database holds.';
+COMMENT ON COLUMN article_reference.cited_pmcid IS 'The cited work''s PMCID, always starting with PMC (PubMed often writes it without). NULL when PubMed gives none.';
+COMMENT ON COLUMN article_reference.cited_doi IS 'The cited work''s DOI, as published. NULL when PubMed gives none.';
+COMMENT ON COLUMN article_reference.citation IS 'The Citation element''s text, verbatim, inline markup flattened. Free text in no fixed style; NULL when absent.';
 
 CREATE TABLE IF NOT EXISTS article_id (
     pmid        BIGINT NOT NULL,
@@ -391,3 +407,8 @@ CREATE OR REPLACE VIEW latest_history AS
 SELECT c.* FROM history c
 SEMI JOIN latest_article la ON la.pmid = c.pmid AND la.source_file = c.source_file;
 COMMENT ON VIEW latest_history IS 'Stable. The history rows of each PMID''s latest_article version. Columns as history.';
+
+CREATE OR REPLACE VIEW latest_article_reference AS
+SELECT c.* FROM article_reference c
+SEMI JOIN latest_article la ON la.pmid = c.pmid AND la.source_file = c.source_file;
+COMMENT ON VIEW latest_article_reference IS 'Stable. The article_reference rows of each PMID''s latest_article version. Columns as article_reference.';

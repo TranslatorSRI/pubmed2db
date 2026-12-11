@@ -67,6 +67,20 @@ Stable. Per version: the article's own identifiers, from PubmedData/ArticleIdLis
 | `id_type` | VARCHAR | ArticleId/@IdType as PubMed writes it: doi, pmc, pii, mid and others. An open set: a new type appearing is not a data model change. |
 | `id_value` | VARCHAR | The identifier, whitespace-trimmed, with its published case (PubMed is not consistent; DOIs are case-insensitive). A pmc value already starts with PMC. |
 
+## `article_reference`
+
+Stable. Per version: one row per ReferenceList/Reference, a work the article cites, with the IDs PubMed gives for it and its citation text. Records without a ReferenceList have none; a nested ReferenceList's references are included.
+
+| Column | Type | Meaning |
+| --- | --- | --- |
+| `pmid` | BIGINT | With source_file, the citing article version; joins article. |
+| `source_file` | VARCHAR | With pmid, the citing article version; joins article. |
+| `position` | INTEGER | 0-based, in PubMed's order. The same work can be listed twice. |
+| `cited_pmid` | BIGINT | The cited work's PMID (ArticleId[@IdType=pubmed]). NULL when PubMed gives none or it is not a number. It need not be a PMID this database holds. |
+| `cited_pmcid` | VARCHAR | The cited work's PMCID, always starting with PMC (PubMed often writes it without). NULL when PubMed gives none. |
+| `cited_doi` | VARCHAR | The cited work's DOI, as published. NULL when PubMed gives none. |
+| `citation` | VARCHAR | The Citation element's text, verbatim, inline markup flattened. Free text in no fixed style; NULL when absent. |
+
 ## `author`
 
 Stable. Per version: one row per AuthorList/Author, a person or a collective (group) author. Authors the parser cannot name are dropped and leave a gap in position.
@@ -218,6 +232,7 @@ Internal. When pipeline steps that leave no other trace last ran (currently only
 | `latest_article` | Stable. The current version of every PMID: its article row from the highest file_order_key, unless a deletion in that file or a later one removed it. A PMID re-added after a deletion is current again. Columns as article. Computed on every read (a window over all of article); materialize it for repeated use. |
 | `latest_article_grant` | Stable. The article_grant rows of each PMID's latest_article version. Columns as article_grant. |
 | `latest_article_id` | Stable. The article_id rows of each PMID's latest_article version. Columns as article_id. |
+| `latest_article_reference` | Stable. The article_reference rows of each PMID's latest_article version. Columns as article_reference. |
 | `latest_author` | Stable. The author rows of each PMID's latest_article version. Columns as author. |
 | `latest_author_affiliation` | Stable. The author_affiliation rows of each PMID's latest_article version. Columns as author_affiliation. |
 | `latest_history` | Stable. The history rows of each PMID's latest_article version. Columns as history. |

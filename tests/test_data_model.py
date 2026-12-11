@@ -455,7 +455,7 @@ def test_pmid_and_source_file_identify_an_article_version(edge_con):
 
 def test_every_child_row_belongs_to_a_stored_article_version(edge_con):
     children = _children(edge_con)
-    assert len(children) == 9
+    assert len(children) == 10
     for table in children:
         assert _rows(
             edge_con,
@@ -471,6 +471,7 @@ def test_positions_are_0_based_and_unique_within_their_parent(edge_con):
         ("author_affiliation", ", author_position"),
         ("mesh_heading", ""),
         ("publication_type", ""),
+        ("article_reference", ""),
     ):
         assert _rows(
             edge_con,
@@ -478,7 +479,7 @@ def test_positions_are_0_based_and_unique_within_their_parent(edge_con):
             f"FROM {table}",
         ) == [(True, True)], table
     # Gap-free where the docs say so; author.position may have gaps by design.
-    for table in ("abstract_text", "mesh_heading", "publication_type"):
+    for table in ("abstract_text", "mesh_heading", "publication_type", "article_reference"):
         assert _rows(
             edge_con,
             f"SELECT count(*) FROM (SELECT max(position) + 1 = count(*) AS ok FROM {table} "

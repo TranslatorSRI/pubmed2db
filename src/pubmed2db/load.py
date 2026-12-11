@@ -54,6 +54,7 @@ _VERSIONED_TABLES = (
     "article_grant",
     "article_id",
     "history",
+    "article_reference",
     "deleted_pmid",
 )
 
@@ -145,6 +146,11 @@ def _article_rows(
 
     for h in a.history:
         rows["history"].append((pmid, source_file, h.status, h.date))
+
+    for position, ref in enumerate(parsed.references):
+        rows["article_reference"].append(
+            (pmid, source_file, position, ref.pmid, ref.pmcid, ref.doi, ref.citation)
+        )
 
     return rows
 

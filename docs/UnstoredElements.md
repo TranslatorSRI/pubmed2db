@@ -23,7 +23,7 @@ records.
 | `Abstract` | 73.2% | | yes: `abstract_text` |
 | `ChemicalList` | 45.6% | 69M | no ([#97](https://github.com/TranslatorSRI/pubmed2db/issues/97)) |
 | `KeywordList` | 32.3% | 72M | no ([#97](https://github.com/TranslatorSRI/pubmed2db/issues/97)) |
-| `ReferenceList` | 30.3% | 444M | no ([#71](https://github.com/TranslatorSRI/pubmed2db/issues/71)) |
+| `ReferenceList` | 30.3% | 444M | yes, since data model 1.1: `article_reference` ([#111](https://github.com/TranslatorSRI/pubmed2db/issues/111)) |
 | `CommentsCorrectionsList` | 5.8% | 2.9M | no ([#99](https://github.com/TranslatorSRI/pubmed2db/issues/99)) |
 | `DataBankList` | 1.2% | 4.0M accessions | no ([#20](https://github.com/TranslatorSRI/pubmed2db/issues/20)) |
 | `SupplMeshList` | 0.6% | 0.2M | no ([#97](https://github.com/TranslatorSRI/pubmed2db/issues/97)) |

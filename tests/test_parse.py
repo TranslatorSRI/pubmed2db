@@ -145,33 +145,34 @@ def test_publication_types_skip_an_entry_without_a_ui():
     assert _publication_types(element) == [("D016454", "Review")]
 
 
-def test_cited_pmids_is_parked_but_works(write_pubmed_gz):
-    """`_cited_pmids` is not wired into parse_file -- the citation graph is not
-    stored. Kept working so re-enabling it is a one-line change, and because it
-    is the counter-example to the upstream bug tracked in FUTURE.md.
+def test_references_keep_every_id_and_the_text(write_pubmed_gz):
+    """Each Reference in order, duplicates kept, with its IDs and its citation text.
+
+    A cited PMCID gets its PMC prefix (real files write `IdType="pmcid"` without
+    it), and inline markup in the text is flattened.
     """
-    import gzip
+    from pubmed2db.parse import Reference, parse_file
 
-    from lxml import etree
-
-    from pubmed2db.parse import _cited_pmids, parse_file
-
-    with gzip.open(write_pubmed_gz("pubmed25n0001"), "rb") as handle:
-        root = etree.parse(handle).getroot()
-    element = next(
-        e for e in root.findall("PubmedArticle") if e.findtext("MedlineCitation/PMID") == "1001"
-    )
-    # Deduplicated; the DOI-only reference contributes nothing.
-    assert _cited_pmids(element) == [9001]
-
-    # Nothing populates a cited_pmids field any more...
     parsed = parse_file(write_pubmed_gz("pubmed25n0001"))
     article = next(pa for pa in parsed.articles if pa.pubmed == 1001)
-    assert not hasattr(article, "cited_pmids")
-    # ...and upstream still finds nothing, because it searches MedlineCitation
-    # for a ReferenceList that PubMed nests under PubmedData. When this starts
+    assert article.references == [
+        Reference(9001, None, None, "Prior work, et al."),
+        Reference(None, None, "10.1000/nopmid", "A reference with no PMID."),
+        Reference(9001, None, None, "Duplicate of the first."),
+        Reference(None, "PMC6864381", None, "Only in PMC."),
+        Reference(None, None, None, "Smith J. A book. 1999."),
+    ]
+    # Upstream still finds nothing, because it searches MedlineCitation for a
+    # ReferenceList that PubMed nests under PubmedData. When this starts
     # failing, upstream has fixed it. See FUTURE.md.
     assert article.article.cites_pubmed_ids == []
+
+    v2 = next(
+        pa for pa in parse_file(write_pubmed_gz("pubmed25n0002")).articles if pa.pubmed == 1001
+    )
+    assert v2.references == [
+        Reference(9999, "PMC9999999", "10.9999/not-our-doi", "Some cited paper.")
+    ]
 
 
 def test_article_ids_exclude_cited_references(write_pubmed_gz):
