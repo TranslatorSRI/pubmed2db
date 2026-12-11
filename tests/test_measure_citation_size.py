@@ -36,3 +36,29 @@ def test_sample_counts_and_shares(loaded_con, tmp_path):
     for share in m["field_shares"].values():
         assert 0 < share["raw"] < 1 and 0 < share["gzip"] < 1
     assert m["field_shares"]["all three"]["raw"] > m["field_shares"]["authors"]["raw"]
+
+
+def test_resolution_judges_each_reference_by_its_curie(loaded_con, tmp_path):
+    import duckdb
+
+    loaded_con.close()
+    # A stand-in for a full database: 9001 is current, and so is the record
+    # whose PMCID 1001's v1 cites; the cited DOI is nobody's.
+    full = tmp_path / "full.duckdb"
+    con = duckdb.connect(str(full))
+    con.execute(
+        "CREATE TABLE latest_article AS SELECT * FROM (VALUES (9001, 'a'), (5, 'a')) t(pmid, source_file)"
+    )
+    con.execute(
+        "CREATE TABLE article_id AS SELECT 5 AS pmid, 'a' AS source_file, "
+        "'pmc' AS id_type, 'pmc6864381' AS id_value"
+    )
+    con.close()
+    r = _script().measure_resolution(tmp_path / "test.duckdb", full, tmp_path)
+
+    # PMID 9001 twice and 9999 once; the PMCID matches whatever its case.
+    assert r == {
+        "PMC": {"references": 1, "in_the_database": 1},
+        "PMID": {"references": 3, "in_the_database": 2},
+        "doi": {"references": 1, "in_the_database": 0},
+    }

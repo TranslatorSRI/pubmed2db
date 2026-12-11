@@ -16,6 +16,11 @@ Two inputs, because each answers what the other cannot:
   reference row, references per article version, and each new field's share
   of an exported record, which the full figures are scaled by.
 
+Given both, it also counts how many of the sample's cited IDs name a current
+record of the full database: how often a ``reference_ids`` CURIE can be
+followed to a record in the same export, which is what decides whether a
+reference with an ID needs its text too.
+
 Build the sample this way (about 720 MB of downloads; ``data/`` is gitignored)::
 
     uv run python scripts/measure_elements.py --fetch 24 \\
@@ -56,14 +61,20 @@ GROUPS = {
 }
 GROUPS["all three"] = GROUPS["authors"] + GROUPS["references"]
 
-#: The database variants measured: the table as stored, the table with text only
-#: where a reference has no ID, and mesh_heading, the largest table before it.
+#: The database variants measured: the table as stored; with text only where a
+#: reference has no ID; with no text at all, and the text alone, keyed, as a
+#: second file would hold it (the split on #111); and mesh_heading, the largest
+#: table before it.
 _HAS_ID = "(cited_pmid IS NOT NULL OR cited_pmcid IS NOT NULL OR cited_doi IS NOT NULL)"
 DB_VARIANTS = {
     "article_reference, text for every reference": "SELECT * FROM article_reference",
     "article_reference, text only without an ID": (
         "SELECT * REPLACE (CASE WHEN " + _HAS_ID + " THEN NULL ELSE citation END AS citation) "
         "FROM article_reference"
+    ),
+    "article_reference, IDs only": "SELECT * EXCLUDE (citation) FROM article_reference",
+    "citation text alone, in a second file": (
+        "SELECT pmid, source_file, position, citation FROM article_reference"
     ),
     "mesh_heading, for scale": "SELECT * FROM mesh_heading",
 }
@@ -190,6 +201,39 @@ def measure_full(db: Path, export_dir: Path | None, scratch: Path, chunks: int =
     return out
 
 
+def measure_resolution(sample_db: Path, full_db: Path, scratch: Path) -> dict:
+    """How many of the sample's cited IDs name a current record of the full database.
+
+    Each reference is judged by the CURIE the export gives it (PMID, else
+    PMCID, else DOI), against the full database's current records and their
+    own PMCIDs and DOIs (DOIs case-folded).
+    """
+    con = duckdb.connect()
+    con.execute(f"ATTACH '{sample_db}' AS s (READ_ONLY)")
+    con.execute(f"ATTACH '{full_db}' AS f (READ_ONLY)")
+    con.execute(f"SET temp_directory = '{scratch}'")
+    con.execute("CREATE TEMP TABLE cur AS SELECT pmid, source_file FROM f.latest_article")
+    con.execute("""
+        CREATE TEMP TABLE ids AS
+        SELECT id_type, lower(id_value) AS v FROM f.article_id SEMI JOIN cur USING (pmid, source_file)
+        WHERE id_type IN ('pmc', 'doi')
+    """)
+    rows = con.execute(f"""
+        SELECT kind, count(*), count(*) FILTER (WHERE found) FROM (
+            SELECT
+                CASE WHEN cited_pmid IS NOT NULL THEN 'PMID'
+                     WHEN cited_pmcid IS NOT NULL THEN 'PMC' ELSE 'doi' END AS kind,
+                CASE WHEN cited_pmid IS NOT NULL THEN cited_pmid IN (SELECT pmid FROM cur)
+                     WHEN cited_pmcid IS NOT NULL
+                         THEN lower(cited_pmcid) IN (SELECT v FROM ids WHERE id_type = 'pmc')
+                     ELSE lower(cited_doi) IN (SELECT v FROM ids WHERE id_type = 'doi') END AS found
+            FROM s.article_reference WHERE {_HAS_ID}
+        ) GROUP BY kind ORDER BY kind
+    """).fetchall()
+    con.close()
+    return {kind: {"references": n, "in_the_database": found} for kind, n, found in rows}
+
+
 def measure_sample(db: Path, export_dir: Path, scratch: Path) -> dict:
     # In memory, with the sample attached read-only, so table_bytes can attach
     # a file to write: a read-only connection opens every attachment read-only.
@@ -239,6 +283,11 @@ def report(sample: dict, full: dict | None) -> None:
     print("\nNDJSON, each group's share of an exported record in the sample:")
     for group, share in sample["field_shares"].items():
         print(f"  {group}: {share['raw']:.1%} of raw bytes, {share['gzip']:.1%} of gzip bytes")
+    if full and "resolution" in full:
+        print("\nThe sample's cited IDs that name a current record of the full database:")
+        for kind, r in full["resolution"].items():
+            n, found = r["references"], r["in_the_database"]
+            print(f"  {kind}: {found:,} of {n:,} ({found / n:.1%}); {n - found:,} not")
     if full and "export_gzip_bytes" in full:
         gz, raw = full["export_gzip_bytes"], full["export_raw_bytes"]
         print(f"\nThe full export without these fields: {gib(gz)} gzip, {gib(raw)} raw.")
@@ -272,6 +321,8 @@ def main() -> None:
         if args.json:  # the full measurement takes the longest; keep this half if it fails
             args.json.write_text(json.dumps({"sample": sample, "full": None}, indent=2) + "\n")
         full = measure_full(args.full_db, args.full_export, scratch) if args.full_db else None
+        if full:
+            full["resolution"] = measure_resolution(args.sample_db, args.full_db, scratch)
     if args.json:
         args.json.write_text(json.dumps({"sample": sample, "full": full}, indent=2) + "\n")
     report(sample, full)
