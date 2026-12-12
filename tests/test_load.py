@@ -351,6 +351,16 @@ def test_load_logs_current_rss_alongside_the_peak(con, write_pubmed_gz, caplog):
     assert "RSS " in line and "peak " in line, line
 
 
+def test_the_registry_counts_each_files_references(loaded_con):
+    """`n_references` is what tells "cites nothing" from "loaded before
+    article_reference": 1001 cites five works in its first file and one in
+    its second, and no other record cites any."""
+    assert loaded_con.execute(
+        "SELECT file_name, n_references FROM source_file ORDER BY file_name"
+    ).fetchall() == [("pubmed25n0001.xml.gz", 5), ("pubmed25n0002.xml.gz", 1)]
+    assert loaded_con.execute("SELECT count(*) FROM article_reference").fetchone() == (6,)
+
+
 def test_corpus_provenance_names_the_cutoff(loaded_con):
     """The cutoff is the last *loaded* file, and when NCBI posted it (#57)."""
     from pubmed2db.status import corpus_provenance
