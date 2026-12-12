@@ -104,20 +104,25 @@ def export_readiness(con: duckdb.DuckDBPyConnection) -> tuple[str | None, list[s
 def _registry(con: duckdb.DuckDBPyConnection) -> str:
     """``source_file`` as this code reads it, for a database opened read-only.
 
-    `status` opens a database read-only (#94), so one on an older minor data
-    model keeps the shape it was written in: a 1.0 database has no
-    ``n_unrecognized``. Supplying the column as NULL reads it exactly as a
-    migrated database does, where every file loaded before 1.1 has NULL there.
-    A later minor version that adds a column these queries read needs the
-    same here.
+    `status` and `export` open a database read-only (#94), so one on an older
+    minor data model, or written before a column joined 1.1, keeps the shape
+    it was written in: a 1.0 database has no ``n_unrecognized`` or
+    ``n_references``. Supplying a missing column as NULL reads it exactly as a
+    migrated database does, where every file loaded before the column existed
+    has NULL there. A later minor version that adds a column these queries
+    read needs the same here.
     """
-    (has_column,) = con.execute(
-        "SELECT count(*) FROM duckdb_columns() "
-        "WHERE table_name = 'source_file' AND column_name = 'n_unrecognized'"
-    ).fetchone()
-    if has_column:
+    have = {
+        name
+        for (name,) in con.execute(
+            "SELECT column_name FROM duckdb_columns() WHERE table_name = 'source_file'"
+        ).fetchall()
+    }
+    missing = [c for c in ("n_unrecognized", "n_references") if c not in have]
+    if not missing:
         return "source_file"
-    return "(SELECT *, CAST(NULL AS INTEGER) AS n_unrecognized FROM source_file)"
+    nulls = ", ".join(f"CAST(NULL AS INTEGER) AS {c}" for c in missing)
+    return f"(SELECT *, {nulls} FROM source_file)"
 
 
 def summarize(con: duckdb.DuckDBPyConnection) -> dict:
@@ -138,6 +143,7 @@ def summarize(con: duckdb.DuckDBPyConnection) -> dict:
         skipped_records,
         unrecognized,
         unrecognized_uncounted,
+        references_unloaded,
         baseline_years,
     ) = con.execute(
         f"""
@@ -160,6 +166,9 @@ def summarize(con: duckdb.DuckDBPyConnection) -> dict:
             -- elements: the sum above skips them, and this keeps its 0 from
             -- reading as "checked, none found".
             count(*) FILTER (WHERE processed_at IS NOT NULL AND n_unrecognized IS NULL),
+            -- Loaded before article_reference existed: their records export
+            -- `[]` for references, the same as a record that cites nothing.
+            count(*) FILTER (WHERE processed_at IS NOT NULL AND n_references IS NULL),
             -- More than one baseline year on disk means a new baseline landed:
             -- every PMID is stored twice and only the newest year is exported.
             list_sort(list(DISTINCT year_yy) FILTER (
@@ -199,6 +208,7 @@ def summarize(con: duckdb.DuckDBPyConnection) -> dict:
         "skipped_records": skipped_records,
         "unrecognized_elements": unrecognized,
         "files_without_unrecognized_count": unrecognized_uncounted,
+        "files_without_references": references_unloaded,
         "article_versions": article_versions,
         "latest_documents": latest_documents,
         "journals": journals,
@@ -250,6 +260,7 @@ def corpus_provenance(con: duckdb.DuckDBPyConnection) -> dict:
         books,
         unrecognized,
         unrecognized_uncounted,
+        references_unloaded,
     ) = con.execute(
         f"""
         SELECT
@@ -263,7 +274,8 @@ def corpus_provenance(con: duckdb.DuckDBPyConnection) -> dict:
             sum(n_failed),
             sum(n_book_records),
             sum(n_unrecognized),
-            count(*) FILTER (WHERE n_unrecognized IS NULL)
+            count(*) FILTER (WHERE n_unrecognized IS NULL),
+            count(*) FILTER (WHERE n_references IS NULL)
         FROM {registry} AS source_file
         WHERE processed_at IS NOT NULL
         """
@@ -290,4 +302,8 @@ def corpus_provenance(con: duckdb.DuckDBPyConnection) -> dict:
         # count from the newest files is the format-change signal it exists for.
         "unrecognized_elements_skipped": unrecognized or 0,
         "files_without_unrecognized_count": unrecognized_uncounted,
+        # Files whose records were loaded before article_reference existed, so
+        # their references are not in the database or the export: `[]` there
+        # means "not loaded", not "cites nothing". Complete only when 0.
+        "files_without_references": references_unloaded,
     }

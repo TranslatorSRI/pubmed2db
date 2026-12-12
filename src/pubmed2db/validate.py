@@ -2346,7 +2346,7 @@ def write_report(report: dict, out_path: Path) -> None:
 #: from CORE_FIELDS/SOFT_FIELDS so it cannot fall out of date.
 _NOT_CHECKED = (
     "identifiers other than the DOI, PMCID and PMID are exported but never compared",
-    "MeSH terms, authors, affiliations and grants are stored in the DB, never exported",
+    "MeSH terms, affiliations and grants are stored in the DB, never exported; authors and references are exported but never compared",
     "records outside the sample are checked for structure only, never against Entrez",
 )
 

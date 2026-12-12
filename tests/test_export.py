@@ -163,6 +163,10 @@ def test_json_export_uses_spec_fields(loaded_con, tmp_path):
             {"id": "MESH:D016420", "name": "Comment"},
         ],
         "abstract": "The revised abstract for article one.",
+        "authors": [{"name": "Jane Smith", "kind": "author", "orcid": ""}],
+        # v2's one reference, as a PMID although it also has a PMCID and DOI.
+        "reference_ids": ["PMID:9999"],
+        "reference_citations": [],
     }
 
 
@@ -1024,3 +1028,68 @@ def test_the_export_holds_allocator_memory_for_its_heavy_statements(loaded_con, 
         "current_setting('allocator_bulk_deallocation_flush_threshold')"
     ).fetchone()
     assert after == before
+
+
+def test_references_export_one_curie_each_and_text_only_without_one(con, write_pubmed_gz, tmp_path):
+    """PMID before PMC before DOI, duplicates kept, and text only where no ID is given."""
+    from pubmed2db.export import export_json
+    from pubmed2db.load import load_file
+
+    load_file(con, write_pubmed_gz("pubmed25n0001"), kind="baseline")
+    doc = _read_ndjson(export_json(con, tmp_path / "json"))["PMID:1001"]
+    assert doc["reference_ids"] == [
+        "PMID:9001",
+        "doi:10.1000/nopmid",
+        "PMID:9001",
+        "PMC:PMC6864381",
+    ]
+    assert doc["reference_citations"] == ["Smith J. A book. 1999."]
+
+
+def test_an_author_pubmed_marks_erroneous_is_not_exported(loaded_con, tmp_path):
+    """`ValidYN="N"` is PubMed saying the name is not an author's."""
+    from pubmed2db.export import export_json
+
+    loaded_con.execute("UPDATE author SET valid = false WHERE pmid = 1001")
+    doc = _read_ndjson(export_json(loaded_con, tmp_path / "json"))["PMID:1001"]
+    assert doc["authors"] == []
+
+
+def test_the_list_aggregates_do_not_depend_on_their_chunks(loaded_con, tmp_path, monkeypatch):
+    """`authors` and the references are built one PMID range at a time; a
+    record must come out the same whichever range, or how many, it falls in."""
+    from pubmed2db import export as ex
+
+    def export(chunks: int) -> dict:
+        monkeypatch.setattr(ex, "_LIST_AGGREGATE_CHUNKS", chunks)
+        return _read_ndjson(ex.export_json(loaded_con, tmp_path / str(chunks), shards=1))
+
+    one = export(1)
+    assert one["PMID:1001"]["reference_ids"], one  # something to lose
+    assert export(1000) == one
+
+
+def test_a_database_without_article_reference_exports_read_only(loaded_db, tmp_path):
+    """A 1.0 database, or a 1.1.0 one written before references were stored,
+    opened read-only as the CLI opens it for `export`: no `article_reference`
+    and no `n_references`. Its records export `[]`, and metadata.json says
+    why rather than letting `[]` read as "cites nothing"."""
+    import duckdb
+
+    from pubmed2db.export import export_json
+
+    raw = duckdb.connect(str(loaded_db))
+    raw.execute("DROP VIEW latest_article_reference")
+    raw.execute("DROP TABLE article_reference")
+    raw.execute("ALTER TABLE source_file DROP COLUMN n_references")
+    raw.close()
+
+    con = duckdb.connect(str(loaded_db), read_only=True)
+    try:
+        docs = _read_ndjson(export_json(con, tmp_path / "json"))
+    finally:
+        con.close()
+    assert docs["PMID:1001"]["reference_ids"] == []
+    assert docs["PMID:1001"]["authors"]  # the rest of the record is there
+    metadata = json.loads((tmp_path / "json" / "metadata.json").read_text())
+    assert metadata["corpus"]["files_without_references"] == 2

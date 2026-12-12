@@ -57,6 +57,19 @@
         "id_value VARCHAR"
       ]
     },
+    "article_reference": {
+      "kind": "table",
+      "tier": "stable",
+      "columns": [
+        "pmid BIGINT",
+        "source_file VARCHAR",
+        "position INTEGER",
+        "cited_pmid BIGINT",
+        "cited_pmcid VARCHAR",
+        "cited_doi VARCHAR",
+        "citation VARCHAR"
+      ]
+    },
     "author": {
       "kind": "table",
       "tier": "stable",
@@ -175,6 +188,19 @@
         "source_file VARCHAR",
         "id_type VARCHAR",
         "id_value VARCHAR"
+      ]
+    },
+    "latest_article_reference": {
+      "kind": "view",
+      "tier": "stable",
+      "columns": [
+        "pmid BIGINT",
+        "source_file VARCHAR",
+        "position INTEGER",
+        "cited_pmid BIGINT",
+        "cited_pmcid VARCHAR",
+        "cited_doi VARCHAR",
+        "citation VARCHAR"
       ]
     },
     "latest_author": {
@@ -308,7 +334,8 @@
         "n_deletions INTEGER",
         "n_failed INTEGER",
         "n_book_records INTEGER",
-        "n_unrecognized INTEGER"
+        "n_unrecognized INTEGER",
+        "n_references INTEGER"
       ]
     }
   },
@@ -325,6 +352,9 @@
     "pub_day",
     "pub_date",
     "publication_types",
-    "abstract"
+    "abstract",
+    "authors",
+    "reference_ids",
+    "reference_citations"
   ]
 }

@@ -218,3 +218,23 @@ Job 155199 also ran the snapshot and the `COPY` with `preserve_insertion_order`
 off, as DuckDB's error message suggests (`export._UNORDERED` says why that is
 free). It failed at the same point anyway, so that setting does not fix this.
 What it saves on a run that finishes is still unmeasured.
+
+## The export's list aggregates
+
+`authors`, `reference_ids` and `reference_citations` are `list()` aggregates
+over the two largest child tables, and the export builds them in PMID ranges
+into temp tables before its `COPY` (`export._LIST_AGGREGATES`), not as CTEs of
+the `COPY` like `abs`, `ids` and `pts`. Measured on a laptop on 2026-12-11,
+over the 2026sep25 database (227M `author` rows, 41.2M current records) under
+DuckDB's default 25.5 GiB memory limit:
+
+| `authors` built | Time | Peak RSS | Outcome |
+| --- | --- | --- | --- |
+| as a CTE of the `COPY` | 22 s | 16.3 GiB | Out of Memory Error (25.5 GiB used) |
+| in 16 PMID ranges | 139 s | 12.4 GiB | finished |
+
+The references have not yet been loaded at corpus scale, so the first full
+1.1 export is their measurement: compare its peak RSS with the ~55 GiB above
+`memory_limit` of the 2026-11-09 run before resizing anything.
+`scripts/measure_export_lists.py <pubmed.duckdb> --scratch <dir>` reproduces
+the table, and measures the references too on a database that has them.

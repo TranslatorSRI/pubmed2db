@@ -91,14 +91,24 @@ def test_child_tables_populated(loaded_con):
     ).fetchall() == [(0, 0, "Department of Testing, Example University.")]
 
 
-def test_no_reference_citation_table(con):
-    """The citation graph is deliberately not stored -- see parse._cited_pmids."""
-    assert (
-        con.execute(
-            "SELECT count(*) FROM information_schema.tables WHERE table_name = 'reference_citation'"
-        ).fetchone()[0]
-        == 0
-    )
+def test_references_are_stored_per_version(loaded_con):
+    """Each version keeps its own reference list, in PubMed's order."""
+    rows = loaded_con.execute(
+        "SELECT source_file, position, cited_pmid, cited_pmcid, cited_doi, citation "
+        "FROM article_reference WHERE pmid = 1001 ORDER BY source_file, position"
+    ).fetchall()
+    assert rows == [
+        ("pubmed25n0001.xml.gz", 0, 9001, None, None, "Prior work, et al."),
+        ("pubmed25n0001.xml.gz", 1, None, None, "10.1000/nopmid", "A reference with no PMID."),
+        ("pubmed25n0001.xml.gz", 2, 9001, None, None, "Duplicate of the first."),
+        ("pubmed25n0001.xml.gz", 3, None, "PMC6864381", None, "Only in PMC."),
+        ("pubmed25n0001.xml.gz", 4, None, None, None, "Smith J. A book. 1999."),
+        ("pubmed25n0002.xml.gz", 0, 9999, "PMC9999999", "10.9999/not-our-doi", "Some cited paper."),
+    ]
+    # The view holds only the latest version's.
+    assert loaded_con.execute(
+        "SELECT count(*) FROM latest_article_reference WHERE pmid = 1001"
+    ).fetchone() == (1,)
 
 
 def test_bad_file_is_skipped_not_fatal(con, write_pubmed_gz, tmp_path):
@@ -341,6 +351,16 @@ def test_load_logs_current_rss_alongside_the_peak(con, write_pubmed_gz, caplog):
     assert "RSS " in line and "peak " in line, line
 
 
+def test_the_registry_counts_each_files_references(loaded_con):
+    """`n_references` is what tells "cites nothing" from "loaded before
+    article_reference": 1001 cites five works in its first file and one in
+    its second, and no other record cites any."""
+    assert loaded_con.execute(
+        "SELECT file_name, n_references FROM source_file ORDER BY file_name"
+    ).fetchall() == [("pubmed25n0001.xml.gz", 5), ("pubmed25n0002.xml.gz", 1)]
+    assert loaded_con.execute("SELECT count(*) FROM article_reference").fetchone() == (6,)
+
+
 def test_corpus_provenance_names_the_cutoff(loaded_con):
     """The cutoff is the last *loaded* file, and when NCBI posted it (#57)."""
     from pubmed2db.status import corpus_provenance
@@ -368,6 +388,7 @@ def test_corpus_provenance_names_the_cutoff(loaded_con):
         "book_records_skipped": 0,
         "unrecognized_elements_skipped": 0,
         "files_without_unrecognized_count": 0,
+        "files_without_references": 0,
     }
 
 

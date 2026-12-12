@@ -46,7 +46,8 @@ def _tables(con) -> dict[str, list[tuple]]:
 def _registry(con) -> list[tuple]:
     return con.execute(
         "SELECT file_name, kind, n_articles, n_deletions, n_failed, n_book_records, "
-        "n_unrecognized, processed_at IS NOT NULL FROM source_file ORDER BY file_name"
+        "n_unrecognized, n_references, processed_at IS NOT NULL FROM source_file "
+        "ORDER BY file_name"
     ).fetchall()
 
 
@@ -140,7 +141,7 @@ def test_a_group_of_shards_is_one_transaction(two_files, tmp_path, con, monkeypa
     assert con.execute("SELECT DISTINCT source_file FROM article").fetchall() == [
         ("pubmed25n0001.xml.gz",)
     ]
-    assert _registry(con) == [("pubmed25n0001.xml.gz", "baseline", 3, 0, 0, 0, 0, True)]
+    assert _registry(con) == [("pubmed25n0001.xml.gz", "baseline", 3, 0, 0, 0, 0, 5, True)]
     assert not bad.path.exists() and bad.path.with_name(bad.path.name + BAD).is_dir()
     assert not shards["pubmed25n0001.xml.gz"].path.exists()
 

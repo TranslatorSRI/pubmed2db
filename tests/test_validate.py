@@ -243,6 +243,9 @@ def _valid_doc():
         "pub_date": "",
         "publication_types": [],
         "abstract": "",
+        "authors": [],
+        "reference_ids": [],
+        "reference_citations": [],
     }
 
 
@@ -538,11 +541,12 @@ def test_cli_validate_fails_on_error(export_dir):
 def test_expected_fields_matches_spec():
     """EXPECTED_FIELDS derives from the exporter; lock it to the shipped spec.
 
-    The 13 exported field names are an external contract (Node Annotator /
+    The 16 exported field names are an external contract (Node Annotator /
     ElasticSearch consume them), so changing the export shape should trip a test
     rather than silently re-define what validate accepts. Nine of them are the
-    DocumentMetadataAPI spec's; `id`, `identifiers`, `pub_date` and
-    `publication_types` are ours.
+    DocumentMetadataAPI spec's; `id`, `identifiers`, `pub_date`,
+    `publication_types`, `authors`, `reference_ids` and `reference_citations`
+    are ours.
     """
     assert set(validate.EXPECTED_FIELDS) == {
         "id",
@@ -558,6 +562,9 @@ def test_expected_fields_matches_spec():
         "pub_date",
         "publication_types",
         "abstract",
+        "authors",
+        "reference_ids",
+        "reference_citations",
     }
 
 

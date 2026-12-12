@@ -325,7 +325,8 @@ the traps.
                           ├──< publication_type     position
                           ├──< article_grant
                           ├──< article_id
-                          └──< history
+                          ├──< history
+                          └──< article_reference    position
 ```
 
 **Field values are verbatim.** Text is stored as PubMed wrote it:
@@ -374,6 +375,15 @@ The NDJSON export is where values get normalized.
     DOIs.
   - `id_type` is an open vocabulary.
   - Match DOIs case-insensitively. PubMed is not consistent about their case.
+- **`article_reference`**: the works the article cites, in PubMed's order, one
+  row per `ReferenceList/Reference`. The largest table: about 11 per record
+  over the corpus, and 37 on the 30% of records that have a list.
+  - `cited_pmid` is a join key into `article.pmid`, but the cited record need
+    not be in the database.
+  - About 88% of references carry a PMID in the baseline; recent records
+    carry fewer IDs, and many references have only `citation`, a free-text
+    string in no fixed style.
+  - The same work can be listed twice.
 - **`article_grant`** and **`history`**: unordered. `history` holds the record's
   dated events: `received`, `accepted`, `pubmed` (entered PubMed), `medline`,
   `retracted` and others.
@@ -432,6 +442,9 @@ are not in PMID order.
 | `pub_date` | `article.medline_date`, else year + normalized month + day | PubMed's own date string, the same as `esummary`'s `pubdate`. Render citations from this; sort on `pub_year`. |
 | `publication_types` | `publication_type` | `[{"id": "MESH:D016454", "name": "Review"}, …]` in PubMed's order. |
 | `abstract` | `abstract_text` | Sections joined with a space, labels dropped. |
+| `authors` | `author` | `[{"name": "Fang Wu", "kind": "author", "orcid": ""}, …]` in PubMed's order. `name` is `ForeName LastName`, not MEDLINE's `Wu F`; `kind` is `author` for a person and `collective` for a group; `orcid` is a bare iD or empty. Authors PubMed gives no name or ORCID for are left out, and so are names it marks as erroneous (`ValidYN="N"`). |
+| `reference_ids` | `article_reference` | One CURIE for each work the article cites that PubMed gives an ID for, in PubMed's order: `PMID:…`, else `PMC:PMC…`, else `doi:…`. The same work can appear twice, and the PMID need not be in this export. |
+| `reference_citations` | `article_reference.citation` | The citation text of each cited work PubMed gives no ID for, in PubMed's order: free text in no fixed style. A reference in `reference_ids` is not repeated here. |
 
 <!-- END GENERATED NDJSON FIELDS -->
 
@@ -479,11 +492,6 @@ fetch them that way is [#27](https://github.com/TranslatorSRI/pubmed2db/issues/2
 
 **PubMed elements never read.** Nothing stores:
 
-- `ReferenceList`: the citation graph. 30% of records carry one, averaging 37
-  references, which would be about 440M rows, more than any table here
-  ([#71](https://github.com/TranslatorSRI/pubmed2db/issues/71)). Joining an
-  external citation graph by PMID is the route being tried first
-  ([#102](https://github.com/TranslatorSRI/pubmed2db/issues/102)).
 - `KeywordList`, `ChemicalList`, `SupplMeshList`, `CommentsCorrectionsList`
   (errata and retraction notices), `DataBankList`
   ([#20](https://github.com/TranslatorSRI/pubmed2db/issues/20)), `GeneSymbolList`,

@@ -106,6 +106,16 @@
             <ArticleId IdType="pubmed">9001</ArticleId>
           </ArticleIdList>
         </Reference>
+        <!-- As real files write a cited PMCID: IdType pmcid, no PMC prefix. -->
+        <Reference>
+          <Citation>Only in PMC.</Citation>
+          <ArticleIdList>
+            <ArticleId IdType="pmcid">6864381</ArticleId>
+          </ArticleIdList>
+        </Reference>
+        <Reference>
+          <Citation>Smith J. <i>A book</i>. 1999.</Citation>
+        </Reference>
       </ReferenceList>
     </PubmedData>
   </PubmedArticle>

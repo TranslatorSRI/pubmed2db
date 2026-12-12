@@ -67,6 +67,20 @@ Stable. Per version: the article's own identifiers, from PubmedData/ArticleIdLis
 | `id_type` | VARCHAR | ArticleId/@IdType as PubMed writes it: doi, pmc, pii, mid and others. An open set: a new type appearing is not a data model change. |
 | `id_value` | VARCHAR | The identifier, whitespace-trimmed, with its published case (PubMed is not consistent; DOIs are case-insensitive). A pmc value already starts with PMC. |
 
+## `article_reference`
+
+Stable. Per version: one row per ReferenceList/Reference, a work the article cites, with the IDs PubMed gives for it and its citation text. Records without a ReferenceList have none; a nested ReferenceList's references are included.
+
+| Column | Type | Meaning |
+| --- | --- | --- |
+| `pmid` | BIGINT | With source_file, the citing article version; joins article. |
+| `source_file` | VARCHAR | With pmid, the citing article version; joins article. |
+| `position` | INTEGER | 0-based, in PubMed's order. The same work can be listed twice. |
+| `cited_pmid` | BIGINT | The cited work's PMID (ArticleId[@IdType=pubmed]). NULL when PubMed gives none or it is not a number. It need not be a PMID this database holds. |
+| `cited_pmcid` | VARCHAR | The cited work's PMCID, always starting with PMC (PubMed often writes it without). NULL when PubMed gives none. |
+| `cited_doi` | VARCHAR | The cited work's DOI, as published. NULL when PubMed gives none. |
+| `citation` | VARCHAR | The Citation element's text, verbatim, inline markup flattened. Free text in no fixed style; NULL when absent. |
+
 ## `author`
 
 Stable. Per version: one row per AuthorList/Author, a person or a collective (group) author. Authors the parser cannot name are dropped and leave a gap in position.
@@ -205,6 +219,7 @@ Provenance. One row per PubMed XML file known to this database, loaded or not. T
 | `n_failed` | INTEGER | PubmedArticle records the parser rejected and did not store (a missing title, journal ID or other required element). |
 | `n_book_records` | INTEGER | PubmedBookArticle records (Bookshelf citations) in the file. They are counted but not parsed: no table holds them. |
 | `n_unrecognized` | INTEGER | Elements skipped because the parser does not know them: one directly under PubmedArticleSet other than PubmedArticle, PubmedBookArticle and DeleteCitation, in a file that also held records it reads. PubMed's DTD allows none, so anything but 0 means its file format has changed. A file the parser cannot read at all (only unknown elements, or records nested inside another element) is not loaded, and has no count here. NULL for a file loaded before data model 1.1, until load --force re-parses it. |
+| `n_references` | INTEGER | article_reference rows stored from the file: the references of its n_articles records. NULL for a file loaded before article_reference existed, whose records have no references here until load --force re-parses it; 0 means none were found. |
 
 ## `pipeline_run`
 
@@ -218,6 +233,7 @@ Internal. When pipeline steps that leave no other trace last ran (currently only
 | `latest_article` | Stable. The current version of every PMID: its article row from the highest file_order_key, unless a deletion in that file or a later one removed it. A PMID re-added after a deletion is current again. Columns as article. Computed on every read (a window over all of article); materialize it for repeated use. |
 | `latest_article_grant` | Stable. The article_grant rows of each PMID's latest_article version. Columns as article_grant. |
 | `latest_article_id` | Stable. The article_id rows of each PMID's latest_article version. Columns as article_id. |
+| `latest_article_reference` | Stable. The article_reference rows of each PMID's latest_article version. Columns as article_reference. |
 | `latest_author` | Stable. The author rows of each PMID's latest_article version. Columns as author. |
 | `latest_author_affiliation` | Stable. The author_affiliation rows of each PMID's latest_article version. Columns as author_affiliation. |
 | `latest_history` | Stable. The history rows of each PMID's latest_article version. Columns as history. |

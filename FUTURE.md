@@ -77,25 +77,20 @@ on, and a copy left here rots into a contradiction of the code.
 The dependency is pinned `<0.2` because we call private APIs (`_extract_article`,
 `_ensure_urls`); re-test before raising the ceiling.
 
-- **`cites_pubmed_ids` never matches, but we no longer care.** `_extract_article`
-  searches `medline_citation.findall(".//ReferenceList/Reference")`, but PubMed
-  nests `<ReferenceList>` under `<PubmedData>`, so `Article.cites_pubmed_ids` is
-  **always empty** on real data. We dropped the citation graph rather than fix it
-  (see below), so this affects nothing we store — but it is still a real upstream
-  bug, and `parse._cited_pmids` plus `test_cited_pmids_is_parked_but_works` keep a
-  working counter-example for whenever it gets reported.
+- **`cites_pubmed_ids` never matches, so `parse._references` reads the list
+  itself.** `_extract_article` searches
+  `medline_citation.findall(".//ReferenceList/Reference")`, but PubMed nests
+  `<ReferenceList>` under `<PubmedData>`, so `Article.cites_pubmed_ids` is
+  **always empty** on real data. `test_references_keep_every_id_and_the_text`
+  asserts upstream's list is still empty, so it fails once upstream fixes it;
+  even then, upstream keeps only the PMIDs, and `article_reference` stores
+  every reference's PMCID, DOI and text too.
 - **Revert `parse._article_ids`** once upstream stops over-collecting. It gathers
   `pubmed_data.findall(".//ArticleIdList/ArticleId")`, and that `.//` descends into
   `<ReferenceList>`, so every *cited* reference's DOI/PMID is attributed to the
   citing article — silently wrong rows in `article_id`, proportional to reference
   count. We use the direct `PubmedData/ArticleIdList/ArticleId` path (and drop the
   redundant `pubmed` self-ID). `test_article_ids_exclude_reference_ids` pins it.
-- **The citation graph is not stored — decided, not deferred** (#71).
-  `reference_citation` was removed on size: measured since, it would be about
-  440M rows, more than any table in the database (`docs/UnstoredElements.md`,
-  "References"). Citation analysis joins an external graph by PMID instead (#102).
-  `parse._cited_pmids` is parked (uncalled) with re-enabling instructions in its
-  docstring, and `test_no_reference_citation_table` keeps it from creeping back.
 
 ### TODO: investigate the two reference bugs before reporting them upstream (#34)
 
@@ -133,8 +128,8 @@ Still open:
   range before claiming one in a report.
 - [ ] **Validate `_article_ids` against real data**, not just the fixture: records
   carrying unusual `ArticleId` types, and any whitespace or empty values it would
-  silently drop. (`_cited_pmids` needs this only if the citation graph is ever
-  revived.)
+  silently drop. `_references` needs the same check: it reads the cited IDs
+  with the same rules.
 - [ ] **Then decide: report upstream, or keep the workaround local.** Only after
   the above. Also worth deciding at that point whether our other additions (raw
   `PubDate` components, `DeleteCitation` handling) are worth contributing.
