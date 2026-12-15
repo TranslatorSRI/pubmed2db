@@ -165,11 +165,15 @@ To cut `v1.3.1` while `main` is ahead:
 
 A data build does not need a release. To bring the corpus up to date with NCBI's latest update files, run the pipeline from the latest version tag of the line the production database is on (`git switch --detach v1.3.0`), not from `main`, for the reason [Patch releases](#patch-releases) gives: `main` may be on a newer data model, and its first writing command would upgrade the database ahead of the release meant to do so. `2026dec07` was built this way, from `v1.3.0`.
 
-Archive it and copy it to stars as [step 4](#4-archive-publish-and-tag-the-data-build) does. Whether it needs a data-build tag depends on `generated_by` in its `metadata.json`, which is `git describe --always --dirty --match 'v*'` of the checkout that ran the export (`datamodel.code_version`). `archive_build.py` reads it and ends by saying which of these applies:
+Archive it and copy it to stars as [step 4](#4-archive-publish-and-tag-the-data-build) does, but run `archive_build.py` from `main`: once `validate` has passed, `git switch main` and `git pull` first. The copy in `v1.3.0` and earlier makes none of the checks below and archives a `-dirty` build without a word. Unlike a pipeline command, the script is safe to run from `main`: it opens the database read-only, so it cannot upgrade it.
+
+Whether it needs a data-build tag depends on `generated_by` in its `metadata.json`, which is `git describe --always --dirty --match 'v*'` of the checkout that ran the export (`datamodel.code_version`). `archive_build.py` reads it and ends by saying which of these applies:
 
 - **Exactly a version tag** (`v1.3.0`): the export ran from a clean checkout of the commit that tag names. Make no data-build tag. It would be a second name for the same commit, and the version tag already keeps that commit reachable, while `metadata.json` records it with the build itself, wherever the build is copied.
 - **A version tag with a `-N-g<sha>` suffix**: the build ran from a commit after a tag. Tag it as [step 4](#4-archive-publish-and-tag-the-data-build) does, since an abbreviated hash in a file is no guarantee that the commit stays reachable.
-- **Ending in `-dirty`**: the checkout had uncommitted changes, so no commit describes the code that ran. Don't publish it; export again from a clean checkout. `archive_build.py` refuses it unless given `--allow-dirty`.
+- **Ending in `-dirty`**: the checkout had uncommitted changes, so no commit describes the code that ran. Don't tag or publish it; export again from a clean checkout. `archive_build.py` refuses it unless given `--allow-dirty`.
+
+`generated_by` covers only the export. If `database.last_loaded_by` in the same file ends in `-dirty`, uncommitted code loaded the newest rows, and exporting again does not change them: reload from a clean checkout ([README, "`load --force` or a fresh database?"](../README.md#load---force-or-a-fresh-database)) before publishing. `archive_build.py` says so but still archives the build, since a reload can take a day. It names only the last load, so a clean value does not vouch for the loads before it.
 
 With no release PR to record it in, add the build to the GitHub release notes of the version it was built from, beside the build that release shipped with: its stars link, `generated_by` and the commit, the cutoff file and date, the record count, and what database it continued. `slurm/README.md`'s run tables take its timings and peaks, as for any run.
 
