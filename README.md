@@ -568,7 +568,8 @@ build. Everything the pipeline writes, and what to do with it:
 1. If `data/json/metadata.json` exists, archive the build:
    `uv run python scripts/archive_build.py`. It refuses an export that has not
    been validated, whose validation failed, or whose `generated_by` ends in
-   `-dirty` (uncommitted changes), and refuses while it cannot read
+   `-dirty` (uncommitted changes; it only warns when the last *load* was
+   `-dirty`, which takes a reload to fix), and refuses while it cannot read
    the database (a `load` still running), since the `source_file.csv` it writes
    from there is the only record of NCBI's checksums. It reads `$DATA_DIR`,
    `$EXPORT_DIR` and `$MANIFEST_DIR` as `slurm/config.sh` does; logs from an

@@ -50,7 +50,9 @@ database is there, an optional second one for it.
 It also refuses an export whose ``generated_by`` ends in ``-dirty``
 (``--allow-dirty`` to override): no commit describes the code that wrote it.
 Last, it says whether the build needs a data-build tag, from the same
-``generated_by`` (:func:`tag_advice`).
+``generated_by``, or, if ``database.last_loaded_by`` is ``-dirty``, that it
+should not be published until it is reloaded (:func:`tag_advice`). That is a
+warning and not a refusal because only a reload, which can take a day, fixes it.
 """
 
 from __future__ import annotations
@@ -78,7 +80,19 @@ _AFTER_VERSION = re.compile(r"v\d+(\.\d+)*-\d+-g(?P<sha>[0-9a-f]{7,40})")
 _BARE_COMMIT = re.compile(r"[0-9a-f]{7,40}")
 
 
-def tag_advice(build: str, generated_by: str | None) -> list[str]:
+_RELOAD = (
+    "Exporting again does not change the rows uncommitted code loaded: first reload them "
+    "from a clean checkout (`stage --force`, then `load --force`; README.md, "
+    '"`load --force` or a fresh database?").'
+)
+
+
+def is_dirty(code: str | None) -> bool:
+    """Whether a ``git describe --dirty`` string names a checkout with uncommitted changes."""
+    return bool(code) and code.endswith("-dirty")
+
+
+def tag_advice(build: str, generated_by: str | None, last_loaded_by: str | None) -> list[str]:
     """What to print about the build's data-build tag.
 
     docs/Releases.md, "4. Archive, publish and tag the data build", and
@@ -86,9 +100,25 @@ def tag_advice(build: str, generated_by: str | None) -> list[str]:
 
     A build whose ``generated_by`` is exactly a version tag ran from the commit
     that tag names, which the tag keeps reachable, so it gets no tag of its
-    own. Any other commit is tagged, by the hash ``generated_by`` carries. A ``-dirty`` value, archived with ``--allow-dirty``,
-    matches none of the patterns, so it is told to tag what the step logs name.
+    own. Any other commit is tagged, by the hash ``generated_by`` carries. No
+    commit describes a build that uncommitted code exported or loaded, so it
+    gets no tag and should not be published. ``last_loaded_by`` names only the
+    last load, so a clean one does not vouch for the loads before it.
     """
+    dirty = [
+        f"{key} is {code}"
+        for key, code in (
+            ("generated_by", generated_by),
+            ("database.last_loaded_by", last_loaded_by),
+        )
+        if is_dirty(code)
+    ]
+    if dirty:
+        return [
+            f"Don't tag or publish {build}: in its metadata.json, {' and '.join(dirty)}, "
+            "so no commit describes the code that built it.",
+            *([_RELOAD] if is_dirty(last_loaded_by) else []),
+        ]
     if generated_by and _EXACT_VERSION.fullmatch(generated_by):
         return [
             f"No data-build tag: generated_by is {generated_by}, so that tag already names "
@@ -347,13 +377,19 @@ def main(argv: list[str] | None = None) -> None:
         )
 
     generated_by = metadata.get("generated_by")
-    if generated_by and generated_by.endswith("-dirty") and not args.allow_dirty:
+    last_loaded_by = metadata.get("database", {}).get("last_loaded_by")
+    if is_dirty(generated_by) and not args.allow_dirty:
         fail(
             f"metadata.json's generated_by is {generated_by}: the export ran from a "
             "checkout with uncommitted changes, so no commit describes it and it should "
             "not be published. Commit or discard the changes, export again with "
             "--overwrite (EXPORT_OVERWRITE=1 ./slurm/submit.sh export validate), and "
             "archive that instead; or pass --allow-dirty."
+            + (
+                f" The database's last_loaded_by is {last_loaded_by} too. {_RELOAD}"
+                if is_dirty(last_loaded_by)
+                else ""
+            )
         )
 
     report = latest_report(manifest_dir, export_dir, metadata_path.stat().st_mtime)
@@ -455,15 +491,20 @@ def main(argv: list[str] | None = None) -> None:
     incoming.rmdir()
 
     print()
-    print(f"Build {build} is in {dest}. To publish it:")
-    print(f"  rsync -a {dest}/ HOST:/var/babel_outputs/pubmed2db/{build}/")
-    if db_path.is_file():
-        # Only some builds publish the database (docs/data-model/README.md,
-        # "What pubmed2db produces"), so this is offered, not required.
-        print("If this build publishes the database too, before the next download/load changes it:")
-        print(f"  rsync {db_path} HOST:/var/babel_outputs/pubmed2db/{build}/pubmed.duckdb")
+    print(f"Build {build} is in {dest}.")
+    if not is_dirty(generated_by) and not is_dirty(last_loaded_by):
+        print("To publish it:")
+        print(f"  rsync -a {dest}/ HOST:/var/babel_outputs/pubmed2db/{build}/")
+        if db_path.is_file():
+            # Only some builds publish the database (docs/data-model/README.md,
+            # "What pubmed2db produces"), so this is offered, not required.
+            print(
+                "If this build publishes the database too, before the next "
+                "download/load changes it:"
+            )
+            print(f"  rsync {db_path} HOST:/var/babel_outputs/pubmed2db/{build}/pubmed.duckdb")
     print()
-    for line in tag_advice(build, generated_by):
+    for line in tag_advice(build, generated_by, last_loaded_by):
         print(line)
 
 

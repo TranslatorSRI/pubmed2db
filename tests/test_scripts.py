@@ -190,12 +190,13 @@ def test_archive_refuses_a_failed_validation(data_dir: Path) -> None:
     assert "--overwrite" in result.stderr and "EXPORT_OVERWRITE=1" in result.stderr
 
 
-def _set_generated_by(data_dir: Path, generated_by: str) -> None:
+def _set_generated_by(data_dir: Path, generated_by: str, last_loaded_by: str | None = None) -> None:
     meta = data_dir / "json" / "metadata.json"
     when = meta.stat().st_mtime  # keep it older than the report
-    _touch_at(
-        meta, when, json.dumps({**json.loads(meta.read_text()), "generated_by": generated_by})
-    )
+    content = {**json.loads(meta.read_text()), "generated_by": generated_by}
+    if last_loaded_by:
+        content["database"] = {"last_loaded_by": last_loaded_by}
+    _touch_at(meta, when, json.dumps(content))
 
 
 def test_archive_refuses_a_dirty_export_unless_told(data_dir: Path) -> None:
@@ -205,11 +206,28 @@ def test_archive_refuses_a_dirty_export_unless_told(data_dir: Path) -> None:
     assert result.returncode == 1
     assert "v1.3.0-dirty" in result.stderr and "--allow-dirty" in result.stderr
     assert "EXPORT_OVERWRITE=1" in result.stderr
+    assert "load --force" not in result.stderr
     assert (data_dir / "json" / "metadata.json").is_file()
 
     result = run(ARCHIVE, "--data-dir", str(data_dir), "--allow-dirty")
     assert result.returncode == 0, result.stderr
-    assert "names no commit" in result.stdout
+    assert "Don't tag or publish 2026oct19" in result.stdout
+    assert "git tag" not in result.stdout and "rsync" not in result.stdout
+
+
+def test_archive_says_a_dirty_load_needs_a_reload(data_dir: Path) -> None:
+    """Exporting again from a clean checkout leaves the rows uncommitted code loaded."""
+    _set_generated_by(data_dir, "v1.3.0-dirty", last_loaded_by="v1.3.0-dirty")
+    result = run(ARCHIVE, "--data-dir", str(data_dir))
+    assert result.returncode == 1
+    assert "load --force" in result.stderr
+
+    _set_generated_by(data_dir, "v1.3.0", last_loaded_by="v1.3.0-dirty")
+    result = run(ARCHIVE, "--data-dir", str(data_dir))
+    assert result.returncode == 0, result.stderr
+    assert "database.last_loaded_by is v1.3.0-dirty" in result.stdout
+    assert "load --force" in result.stdout
+    assert "No data-build tag" not in result.stdout and "rsync" not in result.stdout
 
 
 @pytest.mark.parametrize(
