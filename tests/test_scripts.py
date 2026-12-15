@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -321,6 +323,36 @@ def test_archive_takes_only_this_runs_logs(data_dir: Path) -> None:
         "pubmed2db-export-201.out",
         "pubmed2db-load-200.out",
         "pubmed2db-validate-202.out",
+    ]
+
+
+@pytest.mark.parametrize("first_archive", [False, True])
+def test_archive_keeps_the_load_log_of_a_build_exported_again(
+    data_dir: Path, first_archive: bool
+) -> None:
+    """The refused export's passing report is not the end of the previous build."""
+    now = time.time()
+    if first_archive:
+        shutil.rmtree(data_dir / "builds")
+    meta = data_dir / "json" / "metadata.json"
+    loaded_at = datetime.fromtimestamp(now - 650, UTC).isoformat()
+    content = {**json.loads(meta.read_text()), "database": {"last_loaded_at": loaded_at}}
+    _touch_at(meta, now - 500, json.dumps({**content, "generated_by": "v1.3.0-dirty"}))
+    assert run(ARCHIVE, "--data-dir", str(data_dir)).returncode == 1
+
+    # Exported and validated again, the next day: a new dated report.
+    _touch_at(meta, now - 60, json.dumps({**content, "generated_by": "v1.3.0"}))
+    report = data_dir / "manifests" / "validation_report-20261020.json"
+    _touch_at(
+        data_dir / "manifests" / "validation_report-20261021.json", now - 20, report.read_text()
+    )
+    _touch_at(data_dir / "logs" / "pubmed2db-export-203.out", now - 60, "this build, again")
+    result = run(ARCHIVE, "--data-dir", str(data_dir))
+    assert result.returncode == 0, result.stderr
+    assert sorted(p.name for p in (data_dir / "builds" / "2026oct19" / "logs").iterdir()) == [
+        "pubmed2db-export-201.out",
+        "pubmed2db-export-203.out",
+        "pubmed2db-load-200.out",
     ]
 
 
