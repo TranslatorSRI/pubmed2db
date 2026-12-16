@@ -12,8 +12,10 @@ are in [`FUTURE.md`](./FUTURE.md); how a release and its data build are cut is i
 [`docs/Releases.md`](./docs/Releases.md); what the outputs *mean*, for the
 people who consume them, is in [`docs/data-model/`](./docs/data-model/README.md);
 how memory behaves on the cluster, and what was measured, is in
-[`docs/Memory.md`](./docs/Memory.md). This file is the map plus the handful of
-decisions you cannot see from the code.
+[`docs/Memory.md`](./docs/Memory.md); how common each PubMed element that
+nothing stores is, measured, is in
+[`docs/UnstoredElements.md`](./docs/UnstoredElements.md). This file is the map
+plus the handful of decisions you cannot see from the code.
 
 ## Layout
 
@@ -269,11 +271,23 @@ explains its part; this table is only a map.
   `int()` raises on; those wildcards split two ways for `active` (`uuuu` is
   *unknown*, `19uu` is *ceased* at an uncertain date); and ISSN comparisons are
   meaningless unless filtered to `ValidYN="Y"`.
-- **No citation graph, and that is a decision, not a gap.** One real article
-  carries ~444 references, which would make it the largest table here for data no
-  consumer wants. `parse._cited_pmids` is parked (uncalled) with re-enabling
-  instructions in its docstring; `test_no_reference_citation_table` stops it
-  creeping back.
+- **No citation graph, and that is a decision, not a gap.** 30% of records
+  carry a `ReferenceList`, averaging 37 references: about 440M rows before the
+  per-version copies, more than `mesh_heading`'s 379M, for a graph that covers
+  under a third of the corpus. An external graph joined by PMID is tried first
+  (#102), and #71 stays open in case that is not enough.
+  `parse._cited_pmids` is parked (uncalled) with re-enabling instructions in
+  its docstring; `test_no_reference_citation_table` stops it creeping back.
+- **Measure an element before arguing about storing it, on files spread
+  through the baseline.** The line above said "one real article carries ~444
+  references" for months, and the average is 37.
+  `scripts/measure_elements.py --fetch 24` counts every element pubmed2db does
+  not read, and [`docs/UnstoredElements.md`](./docs/UnstoredElements.md) has
+  the results. The files `download --limit N` leaves are the newest, where
+  keywords are two to three times as common as in the corpus and MeSH
+  headings a quarter as common. A sample of PMIDs from efetch (below) gets the
+  shares of records right and the row counts wrong: 1,000 draws put
+  references a third too high.
 - **`identifiers` is derived at export, never stored.** DOIs and PMCIDs already
   land in the normalized `article_id` table on every load, so the JSON export
   aggregates them there (`export._LATEST_METADATA_SQL`'s `ids` CTE says how, and

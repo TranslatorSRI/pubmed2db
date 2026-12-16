@@ -278,9 +278,10 @@ COMMENT ON COLUMN article_grant.agency IS 'Agency, e.g. NIGMS NIH HHS.';
 COMMENT ON COLUMN article_grant.country IS 'Country of the agency, e.g. United States.';
 
 -- No `reference_citation` table: the citation graph is deliberately not stored.
--- One real article carries ~444 references, so it would have been the largest
--- table here, and nothing downstream consumes it. `parse._cited_pmids` keeps the
--- extraction if that changes.
+-- 30% of records carry a ReferenceList, averaging 37 references: about 440M
+-- rows, more than any table here (docs/UnstoredElements.md, "References").
+-- Citation analysis joins an external graph by PMID instead (#102).
+-- `parse._cited_pmids` keeps the extraction if that changes (#71).
 
 CREATE TABLE IF NOT EXISTS article_id (
     pmid        BIGINT NOT NULL,
