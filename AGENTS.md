@@ -431,6 +431,13 @@ explains its part; this table is only a map.
   special case), and that single-year ranges are ~7% (so passing them through
   mattered). A 30 MB baseline download answers one file; this answers the
   corpus, and needs no disk.
+- **Read a published database over HTTP, not by downloading it.** A claim
+  about a build's `pubmed.duckdb` on stars (its data model version, what it was
+  last loaded with) takes seconds to check: DuckDB's `httpfs` fetches only the
+  blocks a query touches, so `ATTACH '<build URL>/pubmed.duckdb' (READ_ONLY)`
+  and a `SELECT * FROM pubmed2db_metadata` read an 83 GB file without copying
+  it. `last_loaded_at` matching the `database` block of the build's
+  `metadata.json` is what shows the copy holds that build's rows and no more.
 - **Gzip is the export's default, and `validate` must not need telling.** NDJSON
   compresses ~4-5x (~52 GiB of full-corpus shards down to ~12), DuckDB
   compresses each shard as it writes it, and `validate.find_shards` matches

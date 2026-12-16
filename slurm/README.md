@@ -178,16 +178,18 @@ groups of 10 (`loaded 10 staged file(s): delete 0.01s · insert 1.88s ...`);
 the serial run is the parse, at ~10 s/file on a machine also running a
 benchmark.
 
-**On the cluster** so far only a partial run: the 2026nov25 build (v1.3,
-commit `9628791`) continued the 2026nov08 database and staged the 26 update
-files posted since (n1722–n1747, 537,325 articles), on a `compute` node with
-`--mem=32G` and 16 workers:
+**On the cluster** so far only partial runs, each continuing the previous
+build's database with the update files posted since, on a `compute` node with
+16 workers: the 2026nov25 build (v1.3, commit `9628791`, `--mem=32G`) and the
+2026dec07 build (`v1.3.0`, `--mem=48G`):
 
 | Run | Workers | Files | Wall | Per worker | Worker peak RSS | Parent peak RSS |
 | --- | --- | --- | --- | --- | --- | --- |
-| `stage` | 16 | 26 (537,325 articles) | 2m 04s (4.8 s/file) | 30,000 articles in 70–105 s | 0.4–2.4 GiB (1.8–2.4 for 30,000-article files) | 0.2 GiB |
+| `stage` (2026nov25) | 16 | 26 (537,325 articles) | 2m 04s (4.8 s/file) | 30,000 articles in 70–105 s | 0.4–2.4 GiB (1.8–2.4 for 30,000-article files) | 0.2 GiB |
+| `stage` (2026dec07) | 16 | 12 (225,053 articles) | 38 s (3.2 s/file) | 4,555–24,128 articles, all finished in 9–38 s | 0.5–1.6 GiB | 0.2 GiB |
 
-No file failed to stage. A from-scratch run, every worker on a
+No file failed to stage in either. 2026dec07's twelve files all ran at once
+on sixteen workers, so its wall time is its slowest file's. A from-scratch run, every worker on a
 30,000-article baseline file, is the measurement still missing (#68).
 
 ## Running `load`: how much memory? (`--mem`)
@@ -381,9 +383,11 @@ posted since, all in one group:
 | --- | --- | --- | --- | --- | --- |
 | 2026nov08 (v1.2) | 31 (n1691–n1721) | serial, parse included | 41m 02s | 79 s (first file 6.6 min) | 13.1 GiB |
 | 2026nov25 (v1.3) | 26 (n1722–n1747) | staged, one group | **16 s**, after a 2m 04s `stage` | 0.6 s | 2.2 GiB |
+| 2026dec07 (`v1.3.0`) | 12 (n1748–n1759) | staged, one group | 9 s, after a 38 s `stage` | 0.8 s | 1.2 GiB |
 
 ```text
 loaded 26 staged file(s): delete 0.01s · insert 15.16s (abstract_text 2.89, article 2.15, mesh_qualifier 1.88) · registry 0.16s · commit 0.68s
+loaded 12 staged file(s): delete 0.00s · insert 7.95s (abstract_text 1.50, article 0.97, mesh_heading 0.94) · registry 0.08s · commit 1.36s
 ```
 
 So DuckDB's cost on the cluster, in one group at full size, was 0.6 s/file,
@@ -491,6 +495,7 @@ noted:**
 | 2026-11-09, allocator held | 41,371,020 | 8, gzip | 160GB | 205.1 GiB | 15m 00s, ≈46k documents/s |
 | 2026-11-25 (2026nov25), allocator held | 41,454,204 | 8, gzip | 160GB | 204.4 GiB | 15m 41s, ≈44k documents/s |
 | 2026-11-26, DuckDB's half of the hold only (#80) | 41,454,204 | 8, gzip | 160GB | failed: 155.6 GiB, then refused at 53.7 GiB | ~5m 10s (same) |
+| 2026-12-08 (2026dec07), allocator held | 41,516,744 | 8, gzip | 160GB | 204.9 GiB | 16m 10s, ≈43k documents/s |
 
 The first three predate the `COPY`-based writer (see "What changed" below); the
 rest are it. Read the pair together: DuckDB's peak tracks the buffer-pool
@@ -678,6 +683,8 @@ matters far less here than it does for `load`.
 | 2026-09-26 (API key, `--previous-manifest`) | 41,153,516 | 8 gzip, 15.7 GiB | 28m 37s | 8.802 GiB |
 | 2026-11-09 (API key, no previous manifest found) | 41,371,020 | 8 gzip, 15.9 GiB | 30m 10s | 5.249 GiB |
 | 2026-11-09 re-run (API key, `--previous-manifest`) | 41,371,020 | 8 gzip, 15.9 GiB | 30m 42s | 8.925 GiB |
+| 2026-11-26, 2026nov25 (API key, `--previous-manifest`) | 41,454,204 | 8 gzip, 15.9 GiB | 31m 52s | 8.5 GiB |
+| 2026-12-08, 2026dec07 (API key, `--previous-manifest`) | 41,516,744 | 8 gzip, 15.9 GiB | 31m 47s | 8.5 GiB |
 
 The script's allocation is roughly 2× the larger peak, which is the margin to
 keep when passing `--previous-manifest`: that manifest is read into a second

@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -188,6 +190,71 @@ def test_archive_refuses_a_failed_validation(data_dir: Path) -> None:
     assert "--overwrite" in result.stderr and "EXPORT_OVERWRITE=1" in result.stderr
 
 
+def _set_generated_by(data_dir: Path, generated_by: str, last_loaded_by: str | None = None) -> None:
+    meta = data_dir / "json" / "metadata.json"
+    when = meta.stat().st_mtime  # keep it older than the report
+    content = {**json.loads(meta.read_text()), "generated_by": generated_by}
+    if last_loaded_by:
+        content["database"] = {"last_loaded_by": last_loaded_by}
+    _touch_at(meta, when, json.dumps(content))
+
+
+def test_archive_refuses_a_dirty_export_unless_told(data_dir: Path) -> None:
+    """No commit describes code with uncommitted changes, so it is not published."""
+    _set_generated_by(data_dir, "v1.3.0-dirty")
+    result = run(ARCHIVE, "--data-dir", str(data_dir))
+    assert result.returncode == 1
+    assert "v1.3.0-dirty" in result.stderr and "--allow-dirty" in result.stderr
+    assert "EXPORT_OVERWRITE=1" in result.stderr
+    assert "load --force" not in result.stderr
+    assert (data_dir / "json" / "metadata.json").is_file()
+
+    result = run(ARCHIVE, "--data-dir", str(data_dir), "--allow-dirty")
+    assert result.returncode == 0, result.stderr
+    assert "Don't tag or publish 2026oct19" in result.stdout
+    assert "git tag" not in result.stdout and "rsync" not in result.stdout
+
+
+def test_archive_says_a_dirty_load_needs_a_reload(data_dir: Path) -> None:
+    """Exporting again from a clean checkout leaves the rows uncommitted code loaded."""
+    _set_generated_by(data_dir, "v1.3.0-dirty", last_loaded_by="v1.3.0-dirty")
+    result = run(ARCHIVE, "--data-dir", str(data_dir))
+    assert result.returncode == 1
+    assert "load --force" in result.stderr
+
+    _set_generated_by(data_dir, "v1.3.0", last_loaded_by="v1.3.0-dirty")
+    result = run(ARCHIVE, "--data-dir", str(data_dir))
+    assert result.returncode == 0, result.stderr
+    assert "database.last_loaded_by is v1.3.0-dirty" in result.stdout
+    assert "load --force" in result.stdout
+    assert "No data-build tag" not in result.stdout and "rsync" not in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("generated_by", "expected"),
+    [
+        # A build from a version tag: the tag already names the commit.
+        ("v1.3.0", "No data-build tag: generated_by is v1.3.0"),
+        # From a commit after one, or with no version tag behind it: tag that commit.
+        (
+            "v1.3.0-7-gaa2b666",
+            'git tag -a 2026oct19 aa2b666 -m "pubmed2db used to create 2026oct19"',
+        ),
+        ("fca8601", "git tag -a 2026oct19 fca8601 "),
+        # An installed copy reports __version__, which names no commit.
+        ("1.3.0", "generated_by (1.3.0) names no commit"),
+    ],
+)
+def test_archive_says_whether_the_build_needs_a_tag(
+    data_dir: Path, generated_by: str, expected: str
+) -> None:
+    """docs/Releases.md, "Data builds between releases"."""
+    _set_generated_by(data_dir, generated_by)
+    result = run(ARCHIVE, "--data-dir", str(data_dir))
+    assert result.returncode == 0, result.stderr
+    assert expected in result.stdout
+
+
 def test_archive_judges_the_newest_report_by_time_not_name(data_dir: Path) -> None:
     """A hand run's undated --out must not hide a later dated report that failed."""
     manifests = data_dir / "manifests"
@@ -274,6 +341,36 @@ def test_archive_takes_only_this_runs_logs(data_dir: Path) -> None:
         "pubmed2db-export-201.out",
         "pubmed2db-load-200.out",
         "pubmed2db-validate-202.out",
+    ]
+
+
+@pytest.mark.parametrize("first_archive", [False, True])
+def test_archive_keeps_the_load_log_of_a_build_exported_again(
+    data_dir: Path, first_archive: bool
+) -> None:
+    """The refused export's passing report is not the end of the previous build."""
+    now = time.time()
+    if first_archive:
+        shutil.rmtree(data_dir / "builds")
+    meta = data_dir / "json" / "metadata.json"
+    loaded_at = datetime.fromtimestamp(now - 650, UTC).isoformat()
+    content = {**json.loads(meta.read_text()), "database": {"last_loaded_at": loaded_at}}
+    _touch_at(meta, now - 500, json.dumps({**content, "generated_by": "v1.3.0-dirty"}))
+    assert run(ARCHIVE, "--data-dir", str(data_dir)).returncode == 1
+
+    # Exported and validated again, the next day: a new dated report.
+    _touch_at(meta, now - 60, json.dumps({**content, "generated_by": "v1.3.0"}))
+    report = data_dir / "manifests" / "validation_report-20261020.json"
+    _touch_at(
+        data_dir / "manifests" / "validation_report-20261021.json", now - 20, report.read_text()
+    )
+    _touch_at(data_dir / "logs" / "pubmed2db-export-203.out", now - 60, "this build, again")
+    result = run(ARCHIVE, "--data-dir", str(data_dir))
+    assert result.returncode == 0, result.stderr
+    assert sorted(p.name for p in (data_dir / "builds" / "2026oct19" / "logs").iterdir()) == [
+        "pubmed2db-export-201.out",
+        "pubmed2db-export-203.out",
+        "pubmed2db-load-200.out",
     ]
 
 
