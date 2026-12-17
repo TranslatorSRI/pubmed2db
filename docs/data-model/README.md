@@ -96,8 +96,8 @@ Where they have `identifiers`, they write PMC IDs as `PMCID:…`, not
 `PMC:PMC…` (changelog, 1.0.0).
 
 **The database is published with only some builds.** At 76–83 GB,
-`pubmed.duckdb` is not copied to every build's directory. As of 2026-12-08,
-three builds have one:
+`pubmed.duckdb` is not copied to every build's directory: about one build a
+month gets it. As of 2026-12-16, three builds have one:
 
 - `2026nov25` and `2026dec07` hold data model 1.0.0 databases, each loaded
   up to its build's cutoff and no further (their `pubmed2db_metadata` table's

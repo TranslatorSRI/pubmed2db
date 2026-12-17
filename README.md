@@ -503,11 +503,11 @@ will not parse, `journals` still succeeds, but every journal's `start_year`,
 `journals` output for `serial catalog unavailable` before exporting, and re-run
 `journals` if it is there.
 
-**Watch for a new baseline year.** Around November–December PubMed publishes a
-fresh baseline for the *coming* year (`pubmed26n*.xml.gz` lands in late 2025,
-after `pubmed25n*.xml.gz`), which is a complete re-issue of the corpus, not an
-increment. Downloading it makes ~1,300 files new at once, so the following
-`load` re-parses everything and the `article` table ends up holding a second
+**Watch for a new baseline year.** Once a year PubMed publishes a fresh baseline
+(`pubmed27n*.xml.gz` after `pubmed26n*.xml.gz`), which is a complete re-issue of
+the corpus, not an increment. NLM's README says it comes out in December, but
+it can be later: every 2026 baseline file on its server is dated 2026-01-29.
+Downloading it makes ~1,300 files new at once, so the following `load` re-parses everything and the `article` table ends up holding a second
 full copy of every PMID. The result is still correct — `file_order_key` puts the
 newer year first, so `latest_article` resolves to it — but the database roughly
 doubles in size and the load takes as long as the original one. `status` says so
@@ -545,6 +545,9 @@ costs no local I/O. Corruption happens at download time, which stays covered.
 still fetched, so a changed published checksum is always detected.
 
 ### Between runs: what to keep, archive and delete
+
+[`docs/RunChecklist.md`](./docs/RunChecklist.md) lists what to do before and
+after each run, in order; this section explains the parts about files.
 
 The data directory mixes three lifetimes: files that stay for the life of the
 machine, a database that lives for months, and an export that belongs to one

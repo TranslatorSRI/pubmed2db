@@ -56,7 +56,7 @@ A major bump is often breaking for one output and harmless for another (1.0.0 re
 
 ### 3. Build on the cluster from the release branch
 
-Run it as [`slurm/README.md`](../slurm/README.md) describes.
+Run it as [`slurm/README.md`](../slurm/README.md) describes, with [`docs/RunChecklist.md`](./RunChecklist.md) copied into the release PR.
 
 - Copy this build's lines from `data/logs/submit.log` into the release PR: `submit.sh` appends the command and commit behind every job it submits. The step logs carry the rest: each opens with the commit, the allocation and every setting it ran with, overrides included, and each command then logs DuckDB's effective limits ([`slurm/README.md`](../slurm/README.md#monitoring-memory-and-runtime)). The v1.1 build's logs had none of this, so its limits had to be confirmed from memory.
 
@@ -80,7 +80,7 @@ git push origin 2026sep24
 
 A build run from a version tag that already exists gets no tag of its own; [Data builds between releases](#data-builds-between-releases) says why and where it is recorded instead.
 
-If the database is published, update the data model README's paragraph on which builds have one (["What pubmed2db produces"](data-model/README.md#what-pubmed2db-produces)), which names them and the date it was last true.
+The database is published about once a month, not with every build. A recent copy is enough to recover from: loading the update files posted since brings it up to date. If this build's is published, update the data model README's paragraph on which builds have one (["What pubmed2db produces"](data-model/README.md#what-pubmed2db-produces)), which names them and the date it was last true.
 
 The script prints the build name; it is `corpus.build_name` in the build's `metadata.json`. The README's ["Between runs"](../README.md#between-runs-what-to-keep-archive-and-delete) says what else the next run needs.
 
@@ -175,7 +175,7 @@ Whether it needs a data-build tag depends on `generated_by` in its `metadata.jso
 
 `generated_by` covers only the export. If `database.last_loaded_by` in the same file ends in `-dirty`, uncommitted code loaded the newest rows, and exporting again does not change them: reload from a clean checkout ([README, "`load --force` or a fresh database?"](../README.md#load---force-or-a-fresh-database)) before publishing. `archive_build.py` says so but still archives the build, since a reload can take a day. It names only the last load, so a clean value does not vouch for the loads before it.
 
-With no release PR to record it in, add the build to the GitHub release notes of the version it was built from, beside the build that release shipped with: its stars link, `generated_by` and the commit, the cutoff file and date, the record count, and what database it continued. `slurm/README.md`'s run tables take its timings and peaks, as for any run.
+Record the run's figures in a PR of its own, with [`docs/RunChecklist.md`](./RunChecklist.md) copied into its description. With no release PR to say where the build came from, add the build to the GitHub release notes of the version it was built from, beside the build that release shipped with: its stars link, `generated_by` and the commit, the cutoff file and date, the record count, and what database it continued. `slurm/README.md`'s run tables take its timings and peaks, as for any run.
 
 One consequence: `git tag -l '20*'` no longer lists every build. The GitHub release notes, read together, are the full list, and the stars directory is the full list of published builds.
 
