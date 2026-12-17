@@ -181,16 +181,18 @@ benchmark.
 **On the cluster** so far only partial runs, each continuing the previous
 build's database with the update files posted since, on a `compute` node with
 16 workers: the 2026nov25 build (v1.3, commit `9628791`, `--mem=32G`) and the
-2026dec07 build (`v1.3.0`, `--mem=48G`):
+2026dec07 and 2026dec16 builds (both `v1.3.0`, `--mem=48G`):
 
 | Run | Workers | Files | Wall | Per worker | Worker peak RSS | Parent peak RSS |
 | --- | --- | --- | --- | --- | --- | --- |
 | `stage` (2026nov25) | 16 | 26 (537,325 articles) | 2m 04s (4.8 s/file) | 30,000 articles in 70–105 s | 0.4–2.4 GiB (1.8–2.4 for 30,000-article files) | 0.2 GiB |
 | `stage` (2026dec07) | 16 | 12 (225,053 articles) | 38 s (3.2 s/file) | 4,555–24,128 articles, all finished in 9–38 s | 0.5–1.6 GiB | 0.2 GiB |
+| `stage` (2026dec16) | 16 | 9 (179,975 articles) | 37 s (4.1 s/file) | 11,661–24,638 articles, all finished in 15–37 s | 0.8–1.6 GiB | 0.2 GiB |
 
-No file failed to stage in either. 2026dec07's twelve files all ran at once
-on sixteen workers, so its wall time is its slowest file's. A from-scratch run, every worker on a
-30,000-article baseline file, is the measurement still missing (#68).
+No file failed to stage in any of them. The two December builds had fewer
+files than workers, so every file ran at once and the wall time is the slowest
+file's. A from-scratch run, every worker on a 30,000-article baseline file, is
+the measurement still missing (#68).
 
 ## Running `load`: how much memory? (`--mem`)
 
@@ -384,6 +386,7 @@ posted since, all in one group:
 | 2026nov08 (v1.2) | 31 (n1691–n1721) | serial, parse included | 41m 02s | 79 s (first file 6.6 min) | 13.1 GiB |
 | 2026nov25 (v1.3) | 26 (n1722–n1747) | staged, one group | **16 s**, after a 2m 04s `stage` | 0.6 s | 2.2 GiB |
 | 2026dec07 (`v1.3.0`) | 12 (n1748–n1759) | staged, one group | 9 s, after a 38 s `stage` | 0.8 s | 1.2 GiB |
+| 2026dec16 (`v1.3.0`) | 9 (n1760–n1768) | staged, one group | 5 s, after a 37 s `stage` | 0.6 s | 1.2 GiB |
 
 ```text
 loaded 26 staged file(s): delete 0.01s · insert 15.16s (abstract_text 2.89, article 2.15, mesh_qualifier 1.88) · registry 0.16s · commit 0.68s
@@ -496,6 +499,7 @@ noted:**
 | 2026-11-25 (2026nov25), allocator held | 41,454,204 | 8, gzip | 160GB | 204.4 GiB | 15m 41s, ≈44k documents/s |
 | 2026-11-26, DuckDB's half of the hold only (#80) | 41,454,204 | 8, gzip | 160GB | failed: 155.6 GiB, then refused at 53.7 GiB | ~5m 10s (same) |
 | 2026-12-08 (2026dec07), allocator held | 41,516,744 | 8, gzip | 160GB | 204.9 GiB | 16m 10s, ≈43k documents/s |
+| 2026-12-16 (2026dec16), allocator held | 41,564,916 | 8, gzip | 160GB | 205.7 GiB | 16m 03s, ≈43k documents/s |
 
 The first three predate the `COPY`-based writer (see "What changed" below); the
 rest are it. Read the pair together: DuckDB's peak tracks the buffer-pool
@@ -516,7 +520,7 @@ here as the provenance of the numbers above, not as a command to copy;
 `./slurm/submit.sh all`, the first with `EXPORT_MEMORY_LIMIT=160GB` set by hand.
 
 Time is the cheap dimension: `05-export.sbatch` asks for an hour against a
-measured 13–15 minutes. Expect the first ~5 minutes to log `0.0 GiB across 0
+measured 12–16 minutes. Expect the first ~5 minutes to log `0.0 GiB across 0
 shard(s)` while RSS climbs. That is the `COPY`'s join and `string_agg`
 materializing before the first shard opens, not the `_latest_snapshot` window:
 job 155264 built the snapshot and counted it in 17 seconds (the `starting JSON
@@ -685,6 +689,7 @@ matters far less here than it does for `load`.
 | 2026-11-09 re-run (API key, `--previous-manifest`) | 41,371,020 | 8 gzip, 15.9 GiB | 30m 42s | 8.925 GiB |
 | 2026-11-26, 2026nov25 (API key, `--previous-manifest`) | 41,454,204 | 8 gzip, 15.9 GiB | 31m 52s | 8.5 GiB |
 | 2026-12-08, 2026dec07 (API key, `--previous-manifest`) | 41,516,744 | 8 gzip, 15.9 GiB | 31m 47s | 8.5 GiB |
+| 2026-12-16, 2026dec16 (API key, `--previous-manifest`) | 41,564,916 | 8 gzip, 16.0 GiB | 31m 29s | 8.7 GiB |
 
 The script's allocation is roughly 2× the larger peak, which is the margin to
 keep when passing `--previous-manifest`: that manifest is read into a second
