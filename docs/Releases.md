@@ -80,7 +80,7 @@ git push origin 2026sep24
 
 A build run from a version tag that already exists gets no tag of its own; [Data builds between releases](#data-builds-between-releases) says why and where it is recorded instead.
 
-If the database is published, update the data model README's paragraph on which builds have one (["What pubmed2db produces"](data-model/README.md#what-pubmed2db-produces)), which names them and the date it was last true.
+The database is published about once a month, not with every build. A recent copy is enough to recover from: loading the update files posted since brings it up to date. If this build's is published, update the data model README's paragraph on which builds have one (["What pubmed2db produces"](data-model/README.md#what-pubmed2db-produces)), which names them and the date it was last true.
 
 The script prints the build name; it is `corpus.build_name` in the build's `metadata.json`. The README's ["Between runs"](../README.md#between-runs-what-to-keep-archive-and-delete) says what else the next run needs.
 
