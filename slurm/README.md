@@ -5,6 +5,9 @@ Notes for running the loader and the export on the HPC cluster that Babel also u
 
 ## TL;DR
 
+[`docs/RunChecklist.md`](../docs/RunChecklist.md) is the checklist for before
+and after a run; this is the run itself.
+
 Each pipeline step is an `sbatch` script in this directory, sized from the
 measurements below. Submit them one at a time and read each log before starting
 the next:

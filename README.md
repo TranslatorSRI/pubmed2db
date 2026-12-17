@@ -546,6 +546,9 @@ still fetched, so a changed published checksum is always detected.
 
 ### Between runs: what to keep, archive and delete
 
+[`docs/RunChecklist.md`](./docs/RunChecklist.md) lists what to do before and
+after each run, in order; this section explains the parts about files.
+
 The data directory mixes three lifetimes: files that stay for the life of the
 machine, a database that lives for months, and an export that belongs to one
 build. Everything the pipeline writes, and what to do with it:
