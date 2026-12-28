@@ -10,8 +10,9 @@ redistributing abstracts, decide whether you may. NLM advises consulting
 legal counsel:
   https://www.nlm.nih.gov/databases/download.html
 
-If you do not need the abstracts, use the public builds instead. They
-hold the same records, from the same builds, without them:
+These builds are for the NCATS Biomedical Data Translator's own use.
+Everyone else, and anyone who does not need the abstracts, should use
+the public builds instead. They hold the same records without them:
   https://stars.renci.org/var/babel/pubmed2db/
 
 Source: National Library of Medicine (NLM).

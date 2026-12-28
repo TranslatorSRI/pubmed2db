@@ -71,13 +71,13 @@ field's type and what it means, the same text as the
 
 Builds made by the Translator team are published in two places:
 
-| Builds | Where | What they hold |
-| --- | --- | --- |
-| Full | `https://stars.renci.org/var/babel_outputs/pubmed2db/<build>/` | Everything below: every NDJSON field, and some databases |
-| Public | `https://stars.renci.org/var/babel/pubmed2db/<build>/` | The NDJSON [without abstracts](#the-public-builds), and never a database. List the directory to see which builds have one |
+| Builds | For | Where | What they hold |
+| --- | --- | --- | --- |
+| Full | Translator | `https://stars.renci.org/var/babel_outputs/pubmed2db/<build>/` | Everything below: every NDJSON field, and some databases |
+| Public | Anyone | `https://stars.renci.org/var/babel/pubmed2db/<build>/` | The NDJSON [without abstracts](#the-public-builds), and never a database. List the directory to see which builds have one |
 
-Take the public build unless you need abstracts or the database: some PubMed
-abstracts may be protected by copyright. The rest of this section describes the
+Outside Translator, use the public builds: some PubMed abstracts may be
+protected by copyright, so the full ones are meant for Translator's own use. The rest of this section describes the
 full builds, up to [the public builds](#the-public-builds).
 
 A build is named for its cutoff: the UTC date NCBI posted the last file it loaded
