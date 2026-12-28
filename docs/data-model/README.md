@@ -69,17 +69,25 @@ field's type and what it means, the same text as the
 `pubmed2db validate` checks the directory against `metadata.json` and writes
 `validation_report.json`, which repeats the data model version.
 
-Builds made by the Translator team are published at
-`https://stars.renci.org/var/babel_outputs/pubmed2db/<build>/`. A build is named
-for its cutoff: the UTC date NCBI posted the last file it loaded
+Builds made by the Translator team are published in two places:
+
+| Builds | For | Where | What they hold |
+| --- | --- | --- | --- |
+| Full | Translator | `https://stars.renci.org/var/babel_outputs/pubmed2db/<build>/` | Everything below: every NDJSON field, and some databases |
+| Public | Anyone | `https://stars.renci.org/var/babel/pubmed2db/<build>/` | The NDJSON [without abstracts](#the-public-builds), and never a database. List the directory to see which builds have one |
+
+Outside Translator, use the public builds: some PubMed abstracts may be
+protected by copyright, so the full ones are meant for Translator's own use. The rest of this section describes the
+full builds, up to [the public builds](#the-public-builds).
+
+A build is named for its cutoff: the UTC date NCBI posted the last file it loaded
 (`metadata.json`'s `corpus.build_name`). Every build from data model 1.0 on
 (`2026nov08` and later) holds the NDJSON shards with their `metadata.json`
 and `SHA256SUMS` (and `schema.json` from 1.1), and a `manifests/` directory
 with the validation report and a sorted list of the build's PMIDs. It
-normally also holds the build's Slurm logs (`logs/`) and a CSV of its
-`source_file` table: the PubMed files it loaded, with the MD5 NCBI published
-for each. A build archived without either can lack it, so check before
-relying on them.
+normally also holds a CSV of its `source_file` table: the PubMed files it
+loaded, with the MD5 NCBI published for each. A build can be archived without
+it, so check before relying on it.
 
 Four earlier builds predate the data model. They were named for the day
 their export finished, hold less, and their records lack some of the fields
@@ -113,6 +121,25 @@ List a build's directory before planning on its
 database. For a build without one, the NDJSON is all there is; a database of
 your own, built with pubmed2db from PubMed's files, holds whatever PubMed has
 published by the day you build it, not that build's cutoff.
+
+### The public builds
+
+A public build holds the same records as the full build of the same name, with
+every field the same except `abstract`, which is left out of the record rather
+than emptied. NLM says that
+[some abstracts may be protected by copyright](https://ftp.ncbi.nlm.nih.gov/pubmed/README.txt).
+
+- `metadata.json` lists what is missing under `omitted_fields`. Its
+  `data_model_version` still says how to read every field that is there.
+  `derived_from` gives the SHA-256 of the full build's `metadata.json`, and
+  `files` and `SHA256SUMS` describe the public shards.
+- `schema.json`, from data model 1.1 on, leaves the omitted fields out too.
+- `manifests/` holds the validation report under the full build's name for it,
+  cut down to its status and record counts. Validation ran on the full build.
+  There is no PMID list.
+
+Fields added to the full builds later are left out of the public ones if they
+too may be protected; `omitted_fields` always says which.
 
 ### The size of a build
 

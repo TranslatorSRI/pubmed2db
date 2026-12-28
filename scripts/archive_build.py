@@ -11,7 +11,6 @@ build but is written elsewhere:
 - ``manifests/``: the dated ``validation_report-*.json`` for this export and
   the PMID manifest it wrote (copied: the originals in ``data/manifests/`` are
   the chain the next run diffs against, and never move);
-- ``logs/``: the Slurm step logs of this build's run (see :func:`build_logs`);
 - ``source_file.csv``: the ``source_file`` registry from the database, which is
   the only record of the MD5 NCBI published for each file (no sidecars are kept
   on disk). It is what makes the archived XML files reproducible once the
@@ -23,17 +22,18 @@ build but is written elsewhere:
 The directories follow the pipeline's: ``--data-dir`` defaults to
 ``$DATA_DIR``, and the export and manifest directories to ``$EXPORT_DIR`` and
 ``$MANIFEST_DIR`` (what ``slurm/config.sh`` reads), each falling back to its
-place under the data directory. ``submit.sh`` writes step logs to
-``$DATA_DIR/logs``; an ``.sbatch`` file submitted by hand writes them to
-``data/logs`` under the submit directory, so pass ``--logs-dir`` for those.
+place under the data directory.
 
-Nothing moves until everything that can fail has run: the report, manifest,
-logs and ``source_file.csv`` are gathered in ``builds/.<build>.incoming/``
+The Slurm step logs stay in ``data/logs/`` and are not part of a build: each
+opens with the compute node's name and the operator's own paths, and a
+published build can be read by anyone.
+
+Nothing moves until everything that can fail has run: the report, manifest
+and ``source_file.csv`` are gathered in ``builds/.<build>.incoming/``
 first, then the export is moved and they are renamed in beside it.
 
     uv run python scripts/archive_build.py                # data/json -> data/builds/<build>/
     uv run python scripts/archive_build.py --data-dir /scratch/me/pubmed
-    uv run python scripts/archive_build.py --logs-dir data/logs   # logs of hand-run sbatch jobs
 
 The build name is read from ``metadata.json`` (``corpus.build_name``), so the
 export must have finished; the script refuses an export with no
@@ -45,7 +45,8 @@ that record is gone). It never copies the
 database: at 76 GB it is published with only some builds, straight from
 ``data/pubmed.duckdb`` (docs/data-model/README.md, "What pubmed2db produces").
 The script prints the ``rsync`` line for the build directory and, when the
-database is there, an optional second one for it.
+database is there, an optional second one for it, then the
+``scripts/public_build.py`` command that cuts the copy without abstracts.
 
 It also refuses an export whose ``generated_by`` ends in ``-dirty``
 (``--allow-dirty`` to override): no commit describes the code that wrote it.
@@ -63,7 +64,6 @@ import os
 import re
 import shutil
 import sys
-from datetime import datetime
 from pathlib import Path
 
 
@@ -167,75 +167,6 @@ def latest_report(manifest_dir: Path, export_dir: Path, not_before: float) -> Pa
     return None
 
 
-def previous_build_ended(
-    builds_dir: Path, manifest_dir: Path, export_finished: float, last_loaded_at: str | None
-) -> float:
-    """When the previous build's run ended, as far as the files on disk say (0 if unknown).
-
-    The newest thing archived builds kept with its original time:
-    ``metadata.json``, and the reports, manifests and logs copied with
-    ``copy2`` (not ``source_file.csv``, written at archive time, nor
-    ``.<build>.incoming/``, a run that died before its move).
-
-    Only with no archived build does a report in ``manifest_dir`` decide: the
-    newest that passed or warned before this export finished. Beside an
-    archived build, a later passing report is no evidence of another build: it
-    is as likely an attempt at this one that was exported again (this script
-    refused it as ``-dirty``, say), and stopping there would drop this build's
-    download and load logs. For the same reason a failed report never counts,
-    nor one written after the database's last load (``last_loaded_at``), which
-    validated the rows this build exports.
-    """
-    kept = [
-        p
-        for d in builds_dir.glob("*")
-        if d.is_dir() and not d.name.startswith(".")
-        for p in (d / "metadata.json", *d.glob("manifests/*"), *d.glob("logs/*"))
-        if p.is_file()
-    ]
-    if kept:
-        return max(p.stat().st_mtime for p in kept)
-    if last_loaded_at:
-        export_finished = min(export_finished, datetime.fromisoformat(last_loaded_at).timestamp())
-    ended = 0.0
-    for path in manifest_dir.glob("validation_report-*.json"):
-        mtime = path.stat().st_mtime
-        if ended < mtime < export_finished:
-            try:
-                status = json.loads(path.read_text()).get("status")
-            except (OSError, ValueError):
-                continue
-            if status != "fail":
-                ended = mtime
-    return ended
-
-
-def build_logs(
-    logs_dir: Path, *, since: float, export_finished: float, validated: float | None
-) -> list[Path]:
-    """The step logs of this build's run.
-
-    Anything written after the previous build ended (:func:`previous_build_ended`),
-    except a validate log from before this export finished, which validated an
-    earlier one, and any other step's log from after this build's validate
-    report, which belongs to the next run.
-    """
-    if not logs_dir.is_dir():
-        return []
-    logs = []
-    for path in logs_dir.glob("pubmed2db-*.out"):
-        mtime = path.stat().st_mtime
-        if mtime <= since:
-            continue
-        if path.name.startswith("pubmed2db-validate-"):
-            if mtime < export_finished:
-                continue
-        elif validated is not None and mtime > validated:
-            continue
-        logs.append(path)
-    return sorted(logs)
-
-
 def dump_source_file(db_path: Path, out: Path, cutoff_file: str | None) -> bool:
     """Copy the files this build loaded, from the ``source_file`` registry, to CSV.
 
@@ -316,12 +247,6 @@ def main(argv: list[str] | None = None) -> None:
         "(default: $MANIFEST_DIR, else <data-dir>/manifests).",
     )
     parser.add_argument(
-        "--logs-dir",
-        type=Path,
-        default=None,
-        help="Where the Slurm step logs are (default: <data-dir>/logs).",
-    )
-    parser.add_argument(
         "--name",
         default=None,
         help="Build name, when metadata.json has no corpus.build_name "
@@ -353,7 +278,6 @@ def main(argv: list[str] | None = None) -> None:
     manifest_dir: Path = args.manifest_dir or Path(
         os.environ.get("MANIFEST_DIR") or data_dir / "manifests"
     )
-    logs_dir: Path = args.logs_dir or data_dir / "logs"
     db_path = data_dir / "pubmed.duckdb"
 
     metadata_path = export_dir / "metadata.json"
@@ -419,20 +343,6 @@ def main(argv: list[str] | None = None) -> None:
                 file=sys.stderr,
             )
 
-    # Read before this build's directory exists under builds/.
-    export_finished = metadata_path.stat().st_mtime
-    logs = build_logs(
-        logs_dir,
-        since=previous_build_ended(
-            builds_dir,
-            manifest_dir,
-            export_finished,
-            metadata.get("database", {}).get("last_loaded_at"),
-        ),
-        export_finished=export_finished,
-        validated=None if report is None else report.stat().st_mtime,
-    )
-
     # Gather everything beside the export first, so a failure here leaves the
     # export where it was and a re-run starts clean.
     builds_dir.mkdir(parents=True, exist_ok=True)
@@ -473,16 +383,6 @@ def main(argv: list[str] | None = None) -> None:
             print(f"copied {manifest.name} -> {dest / 'manifests'}")
         else:
             print("note: the report names no manifest (a fail run writes none); nothing copied")
-    if logs:
-        (incoming / "logs").mkdir()
-        for log in logs:
-            shutil.copy2(log, incoming / "logs" / log.name)
-        print(f"copied {len(logs)} step log(s) -> {dest / 'logs'}")
-    else:
-        print(
-            f"note: no step logs of this build's run in {logs_dir}; "
-            "pass --logs-dir if the jobs wrote them elsewhere"
-        )
 
     shutil.move(str(export_dir), str(dest))
     print(f"moved {export_dir} -> {dest}")
@@ -503,6 +403,8 @@ def main(argv: list[str] | None = None) -> None:
                 "download/load changes it:"
             )
             print(f"  rsync {db_path} HOST:/var/babel_outputs/pubmed2db/{build}/pubmed.duckdb")
+        print("Then cut the public copy, without abstracts, which Babel reads:")
+        print(f"  uv run python scripts/public_build.py {dest} --out-dir {data_dir / 'public'}")
     print()
     for line in tag_advice(build, generated_by, last_loaded_by):
         print(line)

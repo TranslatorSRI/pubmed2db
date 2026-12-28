@@ -9,11 +9,9 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import subprocess
 import sys
 import time
-from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -99,14 +97,11 @@ def data_dir(tmp_path: Path) -> Path:
 
     logs = data / "logs"
     logs.mkdir()
-    _touch_at(logs / "pubmed2db-load-100.out", now - 20_000, "previous build")
     _touch_at(logs / "pubmed2db-load-200.out", now - 700, "this build")
     _touch_at(logs / "pubmed2db-export-201.out", now - 600, "this build")
     _touch_at(logs / "submit.log", now - 50, "all of them")
 
-    previous = data / "builds" / "2026sep26" / "logs"
-    previous.mkdir(parents=True)
-    _touch_at(previous / "pubmed2db-load-100.out", now - 20_000, "previous build")
+    (data / "builds" / "2026sep26").mkdir(parents=True)
 
     # An empty registry: archiving refuses without the source_file.csv it dumps.
     from pubmed2db.db import connect
@@ -138,14 +133,17 @@ def test_archive_moves_the_export_and_gathers_its_evidence(data_dir: Path) -> No
     assert (data_dir / "manifests" / "pmids-20261020.txt.gz").is_file()
     assert (data_dir / "manifests" / "validation_report-20261020.json").is_file()
 
-    # Only the logs newer than the last archived build's, and not submit.log.
-    assert sorted(p.name for p in (dest / "logs").iterdir()) == [
+    # The step logs name the compute node and the operator's paths, and builds
+    # are published: they stay in data/logs, their only copy.
+    assert not (dest / "logs").exists()
+    assert sorted(p.name for p in (data_dir / "logs").iterdir()) == [
         "pubmed2db-export-201.out",
         "pubmed2db-load-200.out",
+        "submit.log",
     ]
-    assert (data_dir / "logs" / "pubmed2db-load-200.out").is_file()
 
     assert "rsync -a" in result.stdout and "2026oct19" in result.stdout
+    assert f"scripts/public_build.py {dest} " in result.stdout
 
 
 def test_archive_refuses_an_unfinished_export(data_dir: Path) -> None:
@@ -319,61 +317,6 @@ def test_archive_refuses_without_the_source_file_registry(data_dir: Path) -> Non
     assert (dest / "metadata.json").is_file() and not (dest / "source_file.csv").exists()
 
 
-def test_archive_takes_only_this_runs_logs(data_dir: Path) -> None:
-    """The previous build's logs stay out even when that build archived none.
-
-    Its archived metadata.json and report still say when it ended, and its
-    validate log, written after its report, predates this export.
-    """
-    now = time.time()
-    previous = data_dir / "builds" / "2026sep26"
-    for log in (previous / "logs").iterdir():
-        log.unlink()
-    (previous / "logs").rmdir()
-    _touch_at(previous / "metadata.json", now - 12_000, "{}")
-    logs = data_dir / "logs"
-    _touch_at(logs / "pubmed2db-validate-101.out", now - 9_000, "previous build")
-    _touch_at(logs / "pubmed2db-validate-202.out", now - 50, "this build")
-    _touch_at(logs / "pubmed2db-download-300.out", now - 10, "the next run")
-    result = run(ARCHIVE, "--data-dir", str(data_dir))
-    assert result.returncode == 0, result.stderr
-    assert sorted(p.name for p in (data_dir / "builds" / "2026oct19" / "logs").iterdir()) == [
-        "pubmed2db-export-201.out",
-        "pubmed2db-load-200.out",
-        "pubmed2db-validate-202.out",
-    ]
-
-
-@pytest.mark.parametrize("first_archive", [False, True])
-def test_archive_keeps_the_load_log_of_a_build_exported_again(
-    data_dir: Path, first_archive: bool
-) -> None:
-    """The refused export's passing report is not the end of the previous build."""
-    now = time.time()
-    if first_archive:
-        shutil.rmtree(data_dir / "builds")
-    meta = data_dir / "json" / "metadata.json"
-    loaded_at = datetime.fromtimestamp(now - 650, UTC).isoformat()
-    content = {**json.loads(meta.read_text()), "database": {"last_loaded_at": loaded_at}}
-    _touch_at(meta, now - 500, json.dumps({**content, "generated_by": "v1.3.0-dirty"}))
-    assert run(ARCHIVE, "--data-dir", str(data_dir)).returncode == 1
-
-    # Exported and validated again, the next day: a new dated report.
-    _touch_at(meta, now - 60, json.dumps({**content, "generated_by": "v1.3.0"}))
-    report = data_dir / "manifests" / "validation_report-20261020.json"
-    _touch_at(
-        data_dir / "manifests" / "validation_report-20261021.json", now - 20, report.read_text()
-    )
-    _touch_at(data_dir / "logs" / "pubmed2db-export-203.out", now - 60, "this build, again")
-    result = run(ARCHIVE, "--data-dir", str(data_dir))
-    assert result.returncode == 0, result.stderr
-    assert sorted(p.name for p in (data_dir / "builds" / "2026oct19" / "logs").iterdir()) == [
-        "pubmed2db-export-201.out",
-        "pubmed2db-export-203.out",
-        "pubmed2db-load-200.out",
-    ]
-
-
 def test_archive_reads_reports_from_an_overridden_manifest_dir(data_dir: Path) -> None:
     """config.sh lets MANIFEST_DIR move; validate's reports go with it."""
     elsewhere = data_dir.parent / "elsewhere"
@@ -390,35 +333,18 @@ def test_archive_reads_reports_from_an_overridden_manifest_dir(data_dir: Path) -
     ).is_file()
 
 
-def test_archive_says_when_it_finds_no_logs(data_dir: Path) -> None:
-    """An sbatch file submitted by hand logs to data/logs, not $DATA_DIR/logs."""
-    logs = data_dir.parent / "submitdir-logs"
-    (data_dir / "logs").rename(logs)
-    result = run(ARCHIVE, "--data-dir", str(data_dir))
-    assert "pass --logs-dir" in result.stdout
-    assert not (data_dir / "builds" / "2026oct19" / "logs").exists()
-
-
-def test_archive_takes_logs_from_logs_dir(data_dir: Path) -> None:
-    logs = data_dir.parent / "submitdir-logs"
-    (data_dir / "logs").rename(logs)
-    result = run(ARCHIVE, "--data-dir", str(data_dir), "--logs-dir", str(logs))
-    assert result.returncode == 0, result.stderr
-    assert (data_dir / "builds" / "2026oct19" / "logs" / "pubmed2db-load-200.out").is_file()
-
-
 def test_archive_recovers_from_a_run_that_died_before_the_move(data_dir: Path) -> None:
-    """A staging directory left behind neither blocks a re-run nor hides its logs."""
+    """A staging directory left behind neither blocks a re-run nor ends up in the build."""
     stale = data_dir / "builds" / ".2026oct19.incoming"
-    (stale / "logs").mkdir(parents=True)
-    _touch_at(stale / "logs" / "pubmed2db-export-201.out", time.time(), "staged")
+    (stale / "manifests").mkdir(parents=True)
+    _touch_at(stale / "manifests" / "validation_report-stale.json", time.time(), "staged")
     result = run(ARCHIVE, "--data-dir", str(data_dir))
     assert result.returncode == 0, result.stderr
     dest = data_dir / "builds" / "2026oct19"
     assert not stale.exists()
-    assert sorted(p.name for p in (dest / "logs").iterdir()) == [
-        "pubmed2db-export-201.out",
-        "pubmed2db-load-200.out",
+    assert sorted(p.name for p in (dest / "manifests").iterdir()) == [
+        "pmids-20261020.txt.gz",
+        "validation_report-20261020.json",
     ]
 
 

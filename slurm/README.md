@@ -37,7 +37,8 @@ to export, which is the quickest way to confirm a step did what you expected.
 
 **Between runs**, archive the finished export first:
 `uv run python scripts/archive_build.py` moves `data/json` to
-`data/builds/<build>/` with its validation report, manifest and these logs.
+`data/builds/<build>/` with its validation report and manifest. These logs stay
+where they are: they name the node and your paths, and builds are published.
 `export` refuses to run while `data/json/metadata.json` exists
 (`EXPORT_OVERWRITE=1` to replace it anyway), and `submit.sh` refuses to submit
 a plan that includes `export` until then, so `all` does not spend a download
