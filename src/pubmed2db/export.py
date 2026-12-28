@@ -457,6 +457,11 @@ class JsonField(NamedTuple):
     source: str
     #: What the value means, and what it holds when PubMed has none.
     description: str
+    #: Whether the public builds carry it (``scripts/public_build.py``). No
+    #: default, so adding a field means deciding whether anyone may redistribute
+    #: it: names, titles and other facts are not copyrightable, but prose such as
+    #: an abstract may be its publisher's.
+    public: bool
 
 
 #: The JSON record, in emitted order.
@@ -474,6 +479,7 @@ _JSON_FIELDS: tuple[JsonField, ...] = (
         "'PMID:' || la.pmid",
         "`article.pmid`",
         "The article's PMID as a CURIE, `PMID:<pmid>`. One record per PMID.",
+        public=True,
     ),
     JsonField(
         "identifiers",
@@ -484,6 +490,7 @@ _JSON_FIELDS: tuple[JsonField, ...] = (
         "`PMID:` first, then the DOI and PMC ID as CURIEs (`doi:10…`, `PMC:PMC…`), "
         "sorted. Values verbatim; match case-insensitively. `PMC:` follows Babel "
         f"until Translator settles the prefix ([Known limitations]({_DATA_MODEL_DOC}#known-limitations)).",
+        public=True,
     ),
     JsonField(
         "journal_name",
@@ -491,6 +498,7 @@ _JSON_FIELDS: tuple[JsonField, ...] = (
         "`journal.title`",
         "The journal's full title, as NCBI `esummary`'s `fulljournalname`. "
         '`""` when the journal dimension has no row.',
+        public=True,
     ),
     JsonField(
         "journal_abbrev",
@@ -499,24 +507,28 @@ _JSON_FIELDS: tuple[JsonField, ...] = (
         "COALESCE(j.abbreviation_medline, '')",
         "`journal.abbreviation_medline`",
         'The journal\'s MEDLINE title abbreviation. `""` when the journal dimension has no row.',
+        public=True,
     ),
     JsonField(
         "article_title",
         "COALESCE(la.article_title, '')",
         "`article.article_title`",
         "The article's title, verbatim.",
+        public=True,
     ),
     JsonField(
         "volume",
         "COALESCE(la.volume, '')",
         "`article.volume`",
         "The journal volume, verbatim: not always a number (`3 Suppl`).",
+        public=True,
     ),
     JsonField(
         "issue",
         "COALESCE(la.issue, '')",
         "`article.issue`",
         "The journal issue, verbatim: not always a number (`Suppl`).",
+        public=True,
     ),
     JsonField(
         "pub_year",
@@ -526,6 +538,7 @@ _JSON_FIELDS: tuple[JsonField, ...] = (
         "`article.pub_year`, else the leading year of `article.medline_date`",
         "The year of publication. The *leading* year of a cross-year range, "
         "as NCBI's `sortpubdate` does.",
+        public=True,
     ),
     JsonField(
         "pub_month",
@@ -537,12 +550,14 @@ _JSON_FIELDS: tuple[JsonField, ...] = (
         "Month names fold to `Jan`…`Dec` (`03`, `March`, `Sept` → `Mar`, `Sep`). "
         "Seasons and ranges pass through (`Spring`, `Sep-Dec`). A cross-year "
         "range gives `Dec-1999 Jan`.",
+        public=True,
     ),
     JsonField(
         "pub_day",
         "COALESCE(la.pub_day, '')",
         "`article.pub_day`",
         "Verbatim (`05` stays `05`).",
+        public=True,
     ),
     JsonField(
         "pub_date",
@@ -553,6 +568,7 @@ _JSON_FIELDS: tuple[JsonField, ...] = (
         "`article.medline_date`, else year + normalized month + day",
         "PubMed's own date string, the same as `esummary`'s `pubdate`. "
         "Render citations from this; sort on `pub_year`.",
+        public=True,
     ),
     JsonField(
         "publication_types",
@@ -561,18 +577,23 @@ _JSON_FIELDS: tuple[JsonField, ...] = (
         "COALESCE(pts.publication_types, []::STRUCT(id VARCHAR, name VARCHAR)[])",
         "`publication_type`",
         '`[{"id": "MESH:D016454", "name": "Review"}, …]` in PubMed\'s order.',
+        public=True,
     ),
     JsonField(
         "abstract",
         "COALESCE(abs.abstract, '')",
         "`abstract_text`",
         "Sections joined with a space, labels dropped.",
+        public=False,
     ),
 )
 
 #: The exported field names, in order — an external contract with Node Annotator
 #: / ElasticSearch, and what ``validate`` checks every record against.
 JSON_FIELDS = tuple(field.name for field in _JSON_FIELDS)
+
+#: The fields a public build keeps (``scripts/public_build.py``).
+PUBLIC_JSON_FIELDS = tuple(field.name for field in _JSON_FIELDS if field.public)
 
 #: Abstract section ``label``s ("BACKGROUND", "METHODS", ...) are deliberately
 #: dropped: the consumer is a full-text search index, which wants prose, not

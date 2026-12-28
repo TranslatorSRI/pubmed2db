@@ -143,6 +143,7 @@ def test_archive_moves_the_export_and_gathers_its_evidence(data_dir: Path) -> No
     ]
 
     assert "rsync -a" in result.stdout and "2026oct19" in result.stdout
+    assert f"scripts/public_build.py {dest} " in result.stdout
 
 
 def test_archive_refuses_an_unfinished_export(data_dir: Path) -> None:

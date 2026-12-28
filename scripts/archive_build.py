@@ -45,7 +45,8 @@ that record is gone). It never copies the
 database: at 76 GB it is published with only some builds, straight from
 ``data/pubmed.duckdb`` (docs/data-model/README.md, "What pubmed2db produces").
 The script prints the ``rsync`` line for the build directory and, when the
-database is there, an optional second one for it.
+database is there, an optional second one for it, then the
+``scripts/public_build.py`` command that cuts the copy without abstracts.
 
 It also refuses an export whose ``generated_by`` ends in ``-dirty``
 (``--allow-dirty`` to override): no commit describes the code that wrote it.
@@ -402,6 +403,8 @@ def main(argv: list[str] | None = None) -> None:
                 "download/load changes it:"
             )
             print(f"  rsync {db_path} HOST:/var/babel_outputs/pubmed2db/{build}/pubmed.duckdb")
+        print("Then cut the public copy, without abstracts, which Babel reads:")
+        print(f"  uv run python scripts/public_build.py {dest} --out-dir {data_dir / 'public'}")
     print()
     for line in tag_advice(build, generated_by, last_loaded_by):
         print(line)
