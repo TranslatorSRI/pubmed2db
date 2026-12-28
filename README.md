@@ -561,9 +561,9 @@ build. Everything the pipeline writes, and what to do with it:
 | `stage/` | `stage` | **Transient.** One directory of Parquet shards per file awaiting `load`, which deletes each as its transaction commits, then any it had no use for: a file already loaded, or no longer downloaded (`--keep-stage` to keep them all). Reproducible from the XML; never archived. Deleted by `fresh_database.py` with the database. |
 | `pubmed2db/serfile/`, `pubmed/J_Entrez.txt` | `journals` | Caches. The catalog prunes itself and `J_Entrez.txt` is refetched every run; nothing to do. |
 | `json/` | `export` | **One build.** `metadata.json` marks it finished; `scripts/archive_build.py` moves it to `builds/<build>/`, and `export` refuses to overwrite it until then (`--overwrite`, or `EXPORT_OVERWRITE=1` under Slurm). |
-| `builds/<build>/` | `archive_build.py` | Until published (and after, as long as you like). Laid out as on stars: shards, `metadata.json`, `SHA256SUMS` and `schema.json` at the top, `manifests/`, `logs/`, `source_file.csv`. |
+| `builds/<build>/` | `archive_build.py` | Until published (and after, as long as you like). Laid out as on stars: shards, `metadata.json`, `SHA256SUMS` and `schema.json` at the top, `manifests/`, `source_file.csv`. |
 | `manifests/` | `validate` (via Slurm) | **Permanent, in place.** The dated PMID manifests and reports are the chain each `validate` diffs against. Never move or delete them; `archive_build.py` copies, not moves. |
-| `logs/` | `submit.sh` | Permanent. Step logs are copied into each build; `submit.log` is the record of every submission. |
+| `logs/` | `submit.sh` | Permanent, and the only copy: builds are published, and a step log names the compute node and your own paths, so none is archived with a build. `submit.log` is the record of every submission. |
 | `ncbi/`, `README.md` | pystow | Noise; ignore. |
 
 #### Before a new run on the same database
@@ -575,9 +575,7 @@ build. Everything the pipeline writes, and what to do with it:
    `-dirty`, which takes a reload to fix), and refuses while it cannot read
    the database (a `load` still running), since the `source_file.csv` it writes
    from there is the only record of NCBI's checksums. It reads `$DATA_DIR`,
-   `$EXPORT_DIR` and `$MANIFEST_DIR` as `slurm/config.sh` does; logs from an
-   `.sbatch` file submitted by hand rather than through `submit.sh` need
-   `--logs-dir data/logs`.
+   `$EXPORT_DIR` and `$MANIFEST_DIR` as `slurm/config.sh` does.
 2. If you publish the database as well as the export, copy
    `data/pubmed.duckdb` now — the next `download`/`load` changes it. The script
    prints both `rsync` lines.

@@ -76,10 +76,9 @@ for its cutoff: the UTC date NCBI posted the last file it loaded
 (`2026nov08` and later) holds the NDJSON shards with their `metadata.json`
 and `SHA256SUMS` (and `schema.json` from 1.1), and a `manifests/` directory
 with the validation report and a sorted list of the build's PMIDs. It
-normally also holds the build's Slurm logs (`logs/`) and a CSV of its
-`source_file` table: the PubMed files it loaded, with the MD5 NCBI published
-for each. A build archived without either can lack it, so check before
-relying on them.
+normally also holds a CSV of its `source_file` table: the PubMed files it
+loaded, with the MD5 NCBI published for each. A build can be archived without
+it, so check before relying on it.
 
 Four earlier builds predate the data model. They were named for the day
 their export finished, hold less, and their records lack some of the fields
