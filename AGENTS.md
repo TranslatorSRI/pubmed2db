@@ -35,7 +35,8 @@ explains its part; this table is only a map.
 | `src/pubmed2db/util.py` | Shared helpers for the long steps: progress/ETA, durations, peak RSS. |
 | `src/pubmed2db/cli.py` | `download`, `journals`, `stage`, `load`, `export`, `update`, `status`, `validate`. |
 | `slurm/` | One `sbatch` script per pipeline step, `config.sh`, and `submit.sh`. See [`slurm/README.md`](./slurm/README.md). |
-| `docs/` | Longer write-ups, named in CamelCase (`JournalCatalog.md`). `RunChecklist.md` is what to do before and after a cluster run: it links to the explanations, so put a new reason where it links, not in the list. `data-model/` is the exception: the data model's contract (`README.md`), its `Changelog.md` and its generated `Reference.md`. |
+| `scripts/` | Between-runs helpers (`archive_build.py`, `public_build.py`, `fresh_database.py`) and `benchmark_load.py`; each documents itself. |
+| `docs/` | Longer write-ups, named in CamelCase (`JournalCatalog.md`). `RunChecklist.md` is what to do before and after a cluster run: it links to the explanations, so put a new reason where it links, not in the list. `data-model/` is the exception: the data model's contract (`README.md`), its `Changelog.md` and its generated `Reference.md`. `published/` holds the `README.txt` of each directory of builds on stars. |
 
 ## Decisions that are not visible from the code
 
@@ -149,7 +150,19 @@ explains its part; this table is only a map.
     rather than deleting it, because `load` globs those two directories
     (registered or not) and the operator keeps the XML. `source_file.csv` in
     each build is the only surviving record of the MD5 NCBI published per
-    file; no sidecars are kept on disk.
+    file; no sidecars are kept on disk. Slurm logs are not archived: they
+    name the compute node, and builds are published.
+  - **The public builds are cut from finished ones, by
+    `scripts/public_build.py`, not exported beside them.** They leave out
+    `abstract`, which may be its publisher's copyright. Cutting works on a
+    build any earlier release made, needs no second corpus-sized `COPY`, and
+    guarantees both copies hold the same records. Two things keep a leak out,
+    so keep both: `export.JsonField.public` has no default, so a new field
+    cannot ship publicly without someone deciding; and the validation report
+    is rebuilt from a list of what to keep, because `validate` quotes a whole
+    abstract when only one side has one. Babel reads
+    `checks.structure.records_by_shard` from that report, at the full build's
+    path for it, so dropping the report or renaming it breaks Babel.
   - **`validate` asks PubMed about drops the database cannot explain**
     (`check_drops_since`), because a database built fresh from a new baseline
     never loaded the update files that carried the deletions published before
@@ -508,8 +521,8 @@ explains its part; this table is only a map.
 - **Don't record the HPC cluster's name or domain name.** Call it "the
   cluster" or "the HPC cluster" in docs, code comments, tests, commit
   messages, issues and PR descriptions, never by its name or hostname, and
-  never with its domain. The public download host in `docs/data-model/` is
-  published on purpose and is not covered by this rule.
+  never with its domain. The public download host in `docs/data-model/`
+  and `docs/published/` is published on purpose and is not covered by this rule.
 - **The `#SBATCH` headers in `slurm/` are the only place an allocation is
   written down**, and `slurm/README.md` deliberately does not repeat them — it
   carries the *evidence* (dated run tables, peak RSS, the shard-read breakdown)

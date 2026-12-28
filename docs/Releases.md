@@ -82,7 +82,15 @@ A build run from a version tag that already exists gets no tag of its own; [Data
 
 The database is published about once a month, not with every build. A recent copy is enough to recover from: loading the update files posted since brings it up to date. If this build's is published, update the data model README's paragraph on which builds have one (["What pubmed2db produces"](data-model/README.md#what-pubmed2db-produces)), which names them and the date it was last true.
 
-The script prints the build name; it is `corpus.build_name` in the build's `metadata.json`. The README's ["Between runs"](../README.md#between-runs-what-to-keep-archive-and-delete) says what else the next run needs.
+Then cut the copy without abstracts, which is the one Babel reads and anyone may be pointed to, and copy it to its own directory on stars. It keeps one CPU per shard busy for about a minute (one 2026dec16 shard, 5.3M records, took 53 s on a laptop on 2026-12-28) and needs little memory, so run it on a compute node rather than a login node:
+
+```bash
+uv run python scripts/public_build.py data/builds/2026sep24   # -> data/public/2026sep24/, prints the rsync line
+```
+
+It works on a build of any release from data model 1.0 on, so run it from `main` like `archive_build.py` ([Data builds between releases](#data-builds-between-releases)). The `README.txt` at the top of each directory on stars is kept in this repository: `public_build.py` puts [`docs/published/babel/README.txt`](published/babel/README.txt) beside the public builds, so the same `rsync` updates it. [`docs/published/babel_outputs/README.txt`](published/babel_outputs/README.txt) is for the full builds; copy it by hand when it changes.
+
+`archive_build.py` prints the build name; it is `corpus.build_name` in the build's `metadata.json`. The README's ["Between runs"](../README.md#between-runs-what-to-keep-archive-and-delete) says what else the next run needs.
 
 The name is the build's **cutoff**: the UTC date NCBI posted the last file the build loaded. Every update file before it is in the build and every one after belongs to the next, so the name says what the build contains. `status` prints the same name, and `metadata.json` carries the file and the exact time (`corpus.cutoff_file`, `corpus.cutoff_published_at`).
 

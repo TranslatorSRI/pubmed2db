@@ -562,6 +562,7 @@ build. Everything the pipeline writes, and what to do with it:
 | `pubmed2db/serfile/`, `pubmed/J_Entrez.txt` | `journals` | Caches. The catalog prunes itself and `J_Entrez.txt` is refetched every run; nothing to do. |
 | `json/` | `export` | **One build.** `metadata.json` marks it finished; `scripts/archive_build.py` moves it to `builds/<build>/`, and `export` refuses to overwrite it until then (`--overwrite`, or `EXPORT_OVERWRITE=1` under Slurm). |
 | `builds/<build>/` | `archive_build.py` | Until published (and after, as long as you like). Laid out as on stars: shards, `metadata.json`, `SHA256SUMS` and `schema.json` at the top, `manifests/`, `source_file.csv`. |
+| `public/<build>/`, `public/README.txt` | `public_build.py` | Until published. The same build without abstracts, cut from `builds/<build>/` and reproducible from it. |
 | `manifests/` | `validate` (via Slurm) | **Permanent, in place.** The dated PMID manifests and reports are the chain each `validate` diffs against. Never move or delete them; `archive_build.py` copies, not moves. |
 | `logs/` | `submit.sh` | Permanent, and the only copy: builds are published, and a step log names the compute node and your own paths, so none is archived with a build. `submit.log` is the record of every submission. |
 | `ncbi/`, `README.md` | pystow | Noise; ignore. |
@@ -578,7 +579,8 @@ build. Everything the pipeline writes, and what to do with it:
    `$EXPORT_DIR` and `$MANIFEST_DIR` as `slurm/config.sh` does.
 2. If you publish the database as well as the export, copy
    `data/pubmed.duckdb` now — the next `download`/`load` changes it. The script
-   prints both `rsync` lines.
+   prints both `rsync` lines, then the `scripts/public_build.py` command that
+   cuts the copy without abstracts for Babel.
 3. Nothing else. Manifests and logs accumulate by design, and `download`,
    `journals` and `load` are incremental.
 
@@ -681,6 +683,6 @@ and each phase of its load (build, delete, insert, commit) separately, and with
 what changes with size; its knobs (`--checkpoint-threshold`, `--files-per-txn`,
 `--no-preserve-insertion-order`) are the candidate settings,
 which is where [`slurm/README.md`](slurm/README.md)'s
-memory and wall-time figures come from; `archive_build.py` and
-`fresh_database.py` are the two steps of
+memory and wall-time figures come from; `archive_build.py`,
+`public_build.py` and `fresh_database.py` are the steps of
 [Between runs](#between-runs-what-to-keep-archive-and-delete).

@@ -29,6 +29,7 @@ can then be finished from another. A release has more steps than these;
 - [ ] **Archive the build, from `main`:** `git switch main && git pull`, then `uv run python scripts/archive_build.py` ([why from `main`](./Releases.md#data-builds-between-releases)).
 - [ ] **Copy the build to stars** with the `rsync` line the script prints, and run `sha256sum -c SHA256SUMS` in the copy.
 - [ ] **Copy the database too, if the last published copy is about a month old**, with the script's second `rsync` line. Then update [which builds have one](./data-model/README.md#what-pubmed2db-produces).
+- [ ] **Cut and copy the public build**, without abstracts: `uv run python scripts/public_build.py data/builds/<build>`, then the `rsync` line it prints. Babel reads this copy.
 - [ ] **Tag the build only if the script says to** ([Releases.md](./Releases.md#data-builds-between-releases)).
 - [ ] **Add the run's timings and peaks** to the run tables in [`slurm/README.md`](../slurm/README.md).
 - [ ] **Say where the build came from:** in the release PR, or, for a build between releases, in the GitHub release notes of the version it ran from.
